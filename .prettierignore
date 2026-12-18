@@ -1,0 +1,12 @@
+node_modules
+package-lock.json
+.next
+.expo
+dist
+build
+coverage
+apps/mobile/ios
+apps/mobile/android
+next-env.d.ts
+apps/web/AGENTS.md
+packages/ui-tokens/theme.css

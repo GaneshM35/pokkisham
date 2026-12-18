@@ -1,0 +1,43 @@
+# Dependencies
+node_modules/
+
+# Build output
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Expo / React Native
+.expo/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+.kotlin/
+apps/mobile/ios/
+apps/mobile/android/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# Environment and secrets — never commit real values
+.env
+.env.*
+!.env.example
+
+# Supabase CLI local state
+backend/supabase/.temp/
+backend/supabase/.branches/
+
+# Test and coverage
+coverage/
+
+# Tooling
+.vercel/
+.turbo/
+.DS_Store
+*.log
+npm-debug.log*

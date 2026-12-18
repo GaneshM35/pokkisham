@@ -1,0 +1,144 @@
+/* Generated from packages/ui-tokens/src/tokens.ts — do not edit by hand.
+   Regenerate with: npm run tokens:css */
+
+:root {
+  --pk-background: #f7f6f2;
+  --pk-surface: #ffffff;
+  --pk-surface-muted: #f1efe9;
+  --pk-border: #e5e2d9;
+  --pk-border-strong: #cfcbbf;
+  --pk-text: #1b1e20;
+  --pk-text-muted: #555b60;
+  --pk-text-subtle: #80868b;
+  --pk-primary: #0f4c45;
+  --pk-primary-foreground: #ffffff;
+  --pk-primary-soft: #e2eeeb;
+  --pk-accent: #a8791f;
+  --pk-accent-soft: #f5ecd7;
+  --pk-positive: #1c7a4c;
+  --pk-negative: #b42318;
+  --pk-warning: #a14a06;
+  --pk-warning-soft: #fdf0dc;
+  --pk-info: #1d5fa8;
+  --pk-chart-1: #0f4c45;
+  --pk-chart-2: #c0922f;
+  --pk-chart-3: #3b6ea5;
+  --pk-chart-4: #7a9e7e;
+  --pk-chart-5: #a65d47;
+  --pk-chart-6: #6b5b95;
+  --pk-chart-7: #4f8a8b;
+  --pk-chart-8: #9c8f6e;
+  --pk-chart-9: #b5677d;
+  --pk-chart-10: #5c6b7a;
+  --pk-chart-11: #8a8f3c;
+  --pk-chart-12: #6fa8c9;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --pk-background: #0e1113;
+    --pk-surface: #161a1d;
+    --pk-surface-muted: #1d2226;
+    --pk-border: #2a3035;
+    --pk-border-strong: #3a4248;
+    --pk-text: #eceeef;
+    --pk-text-muted: #a6acb1;
+    --pk-text-subtle: #7b8288;
+    --pk-primary: #5fb8a8;
+    --pk-primary-foreground: #0b1f1c;
+    --pk-primary-soft: #15302c;
+    --pk-accent: #d9b45a;
+    --pk-accent-soft: #2e2715;
+    --pk-positive: #4cc38a;
+    --pk-negative: #f97066;
+    --pk-warning: #f5a524;
+    --pk-warning-soft: #33240c;
+    --pk-info: #6ca8f0;
+    --pk-chart-1: #5fb8a8;
+    --pk-chart-2: #d9b45a;
+    --pk-chart-3: #6ca0d8;
+    --pk-chart-4: #97bd9b;
+    --pk-chart-5: #d08a73;
+    --pk-chart-6: #9d8cc4;
+    --pk-chart-7: #7fbcbd;
+    --pk-chart-8: #c4b791;
+    --pk-chart-9: #d6909f;
+    --pk-chart-10: #8d9cab;
+    --pk-chart-11: #b8bd6a;
+    --pk-chart-12: #93c4e0;
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --pk-background: #0e1113;
+  --pk-surface: #161a1d;
+  --pk-surface-muted: #1d2226;
+  --pk-border: #2a3035;
+  --pk-border-strong: #3a4248;
+  --pk-text: #eceeef;
+  --pk-text-muted: #a6acb1;
+  --pk-text-subtle: #7b8288;
+  --pk-primary: #5fb8a8;
+  --pk-primary-foreground: #0b1f1c;
+  --pk-primary-soft: #15302c;
+  --pk-accent: #d9b45a;
+  --pk-accent-soft: #2e2715;
+  --pk-positive: #4cc38a;
+  --pk-negative: #f97066;
+  --pk-warning: #f5a524;
+  --pk-warning-soft: #33240c;
+  --pk-info: #6ca8f0;
+  --pk-chart-1: #5fb8a8;
+  --pk-chart-2: #d9b45a;
+  --pk-chart-3: #6ca0d8;
+  --pk-chart-4: #97bd9b;
+  --pk-chart-5: #d08a73;
+  --pk-chart-6: #9d8cc4;
+  --pk-chart-7: #7fbcbd;
+  --pk-chart-8: #c4b791;
+  --pk-chart-9: #d6909f;
+  --pk-chart-10: #8d9cab;
+  --pk-chart-11: #b8bd6a;
+  --pk-chart-12: #93c4e0;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-background: var(--pk-background);
+  --color-surface: var(--pk-surface);
+  --color-surface-muted: var(--pk-surface-muted);
+  --color-border: var(--pk-border);
+  --color-border-strong: var(--pk-border-strong);
+  --color-text: var(--pk-text);
+  --color-text-muted: var(--pk-text-muted);
+  --color-text-subtle: var(--pk-text-subtle);
+  --color-primary: var(--pk-primary);
+  --color-primary-foreground: var(--pk-primary-foreground);
+  --color-primary-soft: var(--pk-primary-soft);
+  --color-accent: var(--pk-accent);
+  --color-accent-soft: var(--pk-accent-soft);
+  --color-positive: var(--pk-positive);
+  --color-negative: var(--pk-negative);
+  --color-warning: var(--pk-warning);
+  --color-warning-soft: var(--pk-warning-soft);
+  --color-info: var(--pk-info);
+  --color-chart-1: var(--pk-chart-1);
+  --color-chart-2: var(--pk-chart-2);
+  --color-chart-3: var(--pk-chart-3);
+  --color-chart-4: var(--pk-chart-4);
+  --color-chart-5: var(--pk-chart-5);
+  --color-chart-6: var(--pk-chart-6);
+  --color-chart-7: var(--pk-chart-7);
+  --color-chart-8: var(--pk-chart-8);
+  --color-chart-9: var(--pk-chart-9);
+  --color-chart-10: var(--pk-chart-10);
+  --color-chart-11: var(--pk-chart-11);
+  --color-chart-12: var(--pk-chart-12);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Noto Sans Tamil", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}

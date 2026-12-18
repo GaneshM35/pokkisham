@@ -1,0 +1,18 @@
+{
+  "name": "@pokkisham/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@pokkisham/shared-types": "*",
+    "@pokkisham/validation": "*",
+    "@supabase/supabase-js": "^2.120.1"
+  }
+}
