@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { connection } from 'next/server';
 import { brand, colors } from '@pokkisham/ui-tokens';
 import './globals.css';
 
@@ -19,7 +20,9 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // Every page needs its per-request CSP nonce, which static pages cannot carry.
+  await connection();
   return (
     <html lang="en">
       <body>{children}</body>

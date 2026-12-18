@@ -34,18 +34,19 @@ authenticated user ID is **never** used as the owner of an asset.
 
 ## Implemented tables (Milestone 2)
 
-| Table                  | Key columns / constraints                                                                                                                                                                  |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `user_profiles`        | `id` = `auth.users.id`; `display_name`. Created by trigger on sign-up. Readable only by its owner.                                                                                         |
-| `families`             | `name`, `base_currency` (INR/USD), `created_by_user_id`.                                                                                                                                   |
-| `family_members`       | `family_id`, `display_name`, `relationship`, `linked_user_id` (nullable, permanent once set). `unique (id, family_id)`; `unique (family_id, linked_user_id)`.                              |
-| `permissions`          | Fixed catalogue of 9 keys, each `data` or `administration`.                                                                                                                                |
-| `roles`                | `kind` ∈ admin/member/viewer (system, `family_id` null) or custom (per family). `unique (family_id, lower(name))`.                                                                         |
-| `role_permissions`     | `(role_id, permission_key)`.                                                                                                                                                               |
-| `family_memberships`   | `family_id`, `user_id`, `member_id`, `role_id`, `status` active/revoked, `revoked_at/by`. One active membership per user per family and per person. Composite FK `(member_id, family_id)`. |
-| `family_invitations`   | `email` (normalised), `role_id`, optional `member_id`, `token_hash` (SHA-256, unique, not client-readable), `expires_at`, `accepted_*`, `revoked_*`. One pending per email per family.     |
-| `record_access_grants` | `record_type`, `record_id`, `grantee_member_id`, `access_level` view/edit, `revoked_*`. Composite FK keeps the grantee in the same family.                                                 |
-| `audit_logs`           | `family_id`, `actor_user_id`, `action`, `target_type`, `target_id`, small `metadata`. Append-only; no FKs so history survives account deletion.                                            |
+| Table                        | Key columns / constraints                                                                                                                                                                                                                                                                            |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `user_profiles`              | `id` = `auth.users.id`; `display_name`. Created by trigger on sign-up. Readable only by its owner.                                                                                                                                                                                                   |
+| `families`                   | `name`, `base_currency` (INR/USD), `created_by_user_id`.                                                                                                                                                                                                                                             |
+| `family_members`             | `family_id`, `display_name`, `relationship`, `linked_user_id` (nullable, permanent once set), `linked_at`, `owner_access_pending` (trigger-managed). `unique (id, family_id)`; `unique (family_id, linked_user_id)`.                                                                                 |
+| `owner_access_confirmations` | `(record_type, record_id, member_id, linked_user_id)` primary key, `family_id`, `confirmed_by_user_id`. Vouches for one specific login and is deleted with it. Written only by `confirm_owner_access`; readable by the person and by the confirmer while still a member. Composite FK to the person. |
+| `permissions`                | Fixed catalogue of 9 keys, each `data` or `administration`.                                                                                                                                                                                                                                          |
+| `roles`                      | `kind` ∈ admin/member/viewer (system, `family_id` null) or custom (per family). `unique (family_id, lower(name))`.                                                                                                                                                                                   |
+| `role_permissions`           | `(role_id, permission_key)`.                                                                                                                                                                                                                                                                         |
+| `family_memberships`         | `family_id`, `user_id`, `member_id`, `role_id`, `status` active/revoked, `revoked_at/by`. One active membership per user per family and per person. Composite FK `(member_id, family_id)`.                                                                                                           |
+| `family_invitations`         | `email` (normalised), `role_id`, optional `member_id`, `token_hash` (SHA-256, unique, not client-readable), `expires_at`, `accepted_*`, `revoked_*`. One pending per email per family.                                                                                                               |
+| `record_access_grants`       | `record_type`, `record_id`, `grantee_member_id`, `access_level` view/edit, `revoked_*`. Composite FK keeps the grantee in the same family.                                                                                                                                                           |
+| `audit_logs`                 | `family_id`, `actor_user_id`, `action`, `target_type`, `target_id`, small `metadata`. Append-only; no FKs so history survives account deletion.                                                                                                                                                      |
 
 ### Integrity rules worth knowing
 
@@ -74,10 +75,14 @@ Every record table must:
 5. Expose aggregates only through `security_invoker` views.
 6. Add a trigger so a `record_access_grants` row for this `record_type` can only
    reference a record in the same family.
+7. Add a branch to both `private.record_manager_id` (the record's
+   `managed_by_member_id`) and `private.record_owner_ids` (its legal owners), so newly
+   linked owners can be confirmed. A catalogue test fails if a record or owner table is
+   missing from either.
 
 The test fixture
 [`sample-records.sql`](../../backend/database/tests/support/sample-records.sql) is the
-reference implementation of items 1–5.
+reference implementation of items 1–5 and 7.
 
 ## Entity map (target)
 

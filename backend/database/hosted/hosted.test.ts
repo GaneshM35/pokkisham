@@ -761,6 +761,65 @@ end $do$;`,
         { memberId: state.members.lakshmi },
       );
       expect(memberId).toBe(state.members.lakshmi);
+
+      const person = await clients.arjun
+        .from('family_members')
+        .select('owner_access_pending')
+        .eq('id', state.members.lakshmi)
+        .single();
+      expect(person.data).toEqual({ owner_access_pending: true });
+    });
+
+    it('withholds owner access from a newly linked login until the record’s manager confirms (rolled back)', () => {
+      const fixture = readFileSync(
+        path.join(repoRoot, 'backend/database/tests/support/sample-records.sql'),
+        'utf8',
+      );
+      const A = sqlUuid(state.familyA);
+      const pension = randomUUID();
+      const as = (name: keyof typeof users) =>
+        `set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"${users[name].id}","role":"authenticated"}', true);`;
+      const titles = (key: string) =>
+        `select set_config('e2e.${key}', coalesce((select string_agg(title, '|' order by title) from public.sample_records), ''), true);`;
+      const tryConfirm = (key: string) => `do $do$ begin
+  begin
+    perform public.confirm_owner_access('sample_record', ${sqlUuid(pension)}, ${sqlUuid(state.members.lakshmi)});
+    perform set_config('e2e.${key}', 'allowed', true);
+  exception when others then
+    perform set_config('e2e.${key}', sqlstate, true);
+  end;
+end $do$;`;
+      const keys = ['before', 'kavin_confirm', 'self_confirm', 'arjun_confirm', 'after'];
+      const sql = [
+        'begin;',
+        fixture,
+        `insert into public.sample_records (id, family_id, title, amount, privacy, managed_by_member_id)
+values (${sqlUuid(pension)}, ${A}, 'Lakshmi pension', 300000, 'private', ${sqlUuid(state.members.arjun)});`,
+        `insert into public.sample_record_owners (record_id, family_id, member_id, share_percent)
+values (${sqlUuid(pension)}, ${A}, ${sqlUuid(state.members.lakshmi)}, 100);`,
+        as('lakshmi'),
+        titles('before'),
+        as('kavin'),
+        tryConfirm('kavin_confirm'),
+        as('lakshmi'),
+        tryConfirm('self_confirm'),
+        as('arjun'),
+        tryConfirm('arjun_confirm'),
+        as('lakshmi'),
+        titles('after'),
+        'set local role postgres;',
+        `select json_build_object(${keys.map((k) => `'${k}', current_setting('e2e.${k}', true)`).join(', ')})::text as result;`,
+        'rollback;',
+      ];
+      const [row] = runRemoteSql<{ result: string }>(sql.join('\n'));
+      expect(JSON.parse(row!.result)).toEqual({
+        before: '',
+        kavin_confirm: '42501',
+        self_confirm: '42501',
+        arjun_confirm: 'allowed',
+        after: 'Lakshmi pension',
+      });
     });
 
     it('records administrative actions in an audit log only authorized people can read', async () => {

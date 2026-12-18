@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { buildContentSecurityPolicy, createNonce } from '@/lib/csp';
 import { supabaseConfig } from '@/lib/env';
 import { updateSession } from '@/lib/supabase/proxy';
 
@@ -18,21 +19,36 @@ function redirectWithCookies(url: URL, from: NextResponse) {
 }
 
 export async function proxy(request: NextRequest) {
-  // Without Supabase settings the pages render a setup notice instead.
-  if (supabaseConfig.status !== 'configured') return NextResponse.next();
+  const nonce = createNonce();
+  const csp = buildContentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
 
-  const { response, signedIn } = await updateSession(request, supabaseConfig.config);
+  // Next.js reads the nonce from the request's CSP header while rendering.
+  const forward = () => {
+    const headers = new Headers(request.headers);
+    headers.set('x-nonce', nonce);
+    headers.set('Content-Security-Policy', csp);
+    return NextResponse.next({ request: { headers } });
+  };
+  const withCsp = (response: NextResponse) => {
+    response.headers.set('Content-Security-Policy', csp);
+    return response;
+  };
+
+  // Without Supabase settings the pages render a setup notice instead.
+  if (supabaseConfig.status !== 'configured') return withCsp(forward());
+
+  const { response, signedIn } = await updateSession(request, supabaseConfig.config, forward);
   const { pathname, search } = request.nextUrl;
 
   if (!signedIn && !matches(pathname, PUBLIC_PATHS)) {
     const url = new URL('/login', request.url);
     if (pathname !== '/') url.searchParams.set('next', `${pathname}${search}`);
-    return redirectWithCookies(url, response);
+    return withCsp(redirectWithCookies(url, response));
   }
   if (signedIn && matches(pathname, GUEST_ONLY_PATHS)) {
-    return redirectWithCookies(new URL('/', request.url), response);
+    return withCsp(redirectWithCookies(new URL('/', request.url), response));
   }
-  return response;
+  return withCsp(response);
 }
 
 export const config = {

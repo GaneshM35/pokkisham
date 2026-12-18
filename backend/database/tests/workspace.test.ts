@@ -309,6 +309,44 @@ describe('invitations', () => {
     expect(row).toEqual({ kind: 'member' });
   });
 
+  it('never leaves two pending invitations for one address', async () => {
+    const a = await db.createUser();
+    const familyId = await createFamily(db, a);
+    await invite(db, a, familyId, 'twice@example.test', viewerRole);
+    const latest = await invite(db, a, familyId, ' TWICE@example.test ', memberRole);
+    const pending = await db.root.query<{ id: string }>(
+      `select id from family_invitations
+       where family_id = $1 and email = 'twice@example.test' and accepted_at is null and revoked_at is null`,
+      [familyId],
+    );
+    expect(pending).toEqual([{ id: latest.invitationId }]);
+
+    // The database itself refuses a second pending row, whatever writes it.
+    await expect(
+      db.root.query(
+        `insert into family_invitations (family_id, email, role_id, new_member_display_name, token_hash, expires_at)
+         values ($1, 'twice@example.test', $2, 'Dup', sha256('dup'::bytea), now() + interval '1 day')`,
+        [familyId, viewerRole],
+      ),
+    ).rejects.toThrow(/family_invitations_pending_key/);
+  });
+
+  it('cannot cancel an invitation that has already been accepted', async () => {
+    const a = await db.createUser();
+    const familyId = await createFamily(db, a);
+    const invitee = await db.createUser();
+    const { invitationId, token } = await invite(db, a, familyId, invitee.email, viewerRole);
+    await accept(db, invitee, token);
+    await expect(
+      db.as(a, (s) => s.rpc('revoke_invitation', { p_invitation_id: invitationId })),
+    ).rejects.toThrow('Not allowed');
+    const [row] = await db.root.query<{ revoked: boolean }>(
+      `select revoked_at is not null as revoked from family_invitations where id = $1`,
+      [invitationId],
+    );
+    expect(row).toEqual({ revoked: false });
+  });
+
   it('is visible only to members who can manage members', async () => {
     const a = await db.createUser();
     const familyId = await createFamily(db, a);
@@ -387,6 +425,40 @@ describe('role assignment and escalation', () => {
     await expect(
       db.as(manager, (s) => s.rpc('revoke_membership', { p_membership_id: adminMembership })),
     ).rejects.toThrow(/more access than your own/);
+  });
+
+  it('stops a delegated member manager cancelling invitations with more access', async () => {
+    const a = await db.createUser();
+    const familyId = await createFamily(db, a);
+    const managerRole = await db.as(a, (s) =>
+      s.rpcValue<string>('create_custom_role', {
+        p_family_id: familyId,
+        p_name: 'Membership manager',
+        p_permissions: ['manage_members', 'view'],
+      }),
+    );
+    const { user: manager } = await addUserToFamily(db, a, familyId, managerRole, 'Manager');
+    const adminInvite = await invite(db, a, familyId, 'new-admin@example.test', adminRole);
+
+    await expect(
+      db.as(manager, (s) =>
+        s.rpc('revoke_invitation', { p_invitation_id: adminInvite.invitationId }),
+      ),
+    ).rejects.toThrow(/more access than your own/);
+    // Re-inviting the same email would cancel it too.
+    await expect(
+      invite(db, manager, familyId, 'new-admin@example.test', viewerRole),
+    ).rejects.toThrow(/more access than your own/);
+    const stillPending = await db.root.query(
+      `select 1 from family_invitations where id = $1 and revoked_at is null`,
+      [adminInvite.invitationId],
+    );
+    expect(stillPending).toHaveLength(1);
+
+    const own = await invite(db, manager, familyId, 'viewer@example.test', viewerRole);
+    await expect(
+      db.as(manager, (s) => s.rpc('revoke_invitation', { p_invitation_id: own.invitationId })),
+    ).resolves.toBeDefined();
   });
 
   it('only lets role managers create custom roles within their own permissions', async () => {

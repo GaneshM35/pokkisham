@@ -5,6 +5,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase } from './support/harness';
+import { unregisteredRecordTables } from './support/record-registry';
 
 let db: TestDatabase;
 
@@ -38,6 +39,28 @@ describe('database catalogue', () => {
         and (has_function_privilege('anon', p.oid, 'execute'))
     `);
     expect(functions).toEqual([]);
+  });
+
+  it('lets authenticated users execute only the private helpers that RLS policies need', async () => {
+    const rows = await db.root.query<{ proname: string }>(`
+      select p.proname from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'private' and has_function_privilege('authenticated', p.oid, 'execute')
+      order by 1
+    `);
+    expect(rows.map((r) => r.proname)).toEqual([
+      'can_create_record',
+      'can_edit_record',
+      'can_view_record',
+      'current_member_id',
+      'has_permission',
+      'is_active_member',
+      'my_permissions',
+    ]);
+  });
+
+  it('registers every record and owner table with the owner-confirmation helpers', async () => {
+    expect(await unregisteredRecordTables(db.root)).toEqual([]);
   });
 
   it('lets authenticated users write to no table directly, except their display name', async () => {

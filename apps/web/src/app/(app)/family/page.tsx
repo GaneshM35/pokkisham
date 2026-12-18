@@ -28,7 +28,7 @@ export default async function FamilyPage() {
   const [people, memberships, roles, invitations] = await Promise.all([
     supabase
       .from('family_members')
-      .select('id, display_name, relationship, linked_user_id')
+      .select('id, display_name, relationship, linked_user_id, owner_access_pending')
       .eq('family_id', familyId)
       .order('created_at'),
     supabase
@@ -84,6 +84,9 @@ export default async function FamilyPage() {
                       <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
                         <span className="truncate">{person.display_name}</span>
                         {isMe && <Badge variant="primary">You</Badge>}
+                        {person.owner_access_pending && (
+                          <Badge>Owner access awaits confirmation</Badge>
+                        )}
                       </p>
                       <p className="text-xs text-text-muted">
                         {[person.relationship, accessLabel(role?.name, membership, person)]
@@ -140,6 +143,11 @@ export default async function FamilyPage() {
               kept. If they rejoin, they reconnect to the same person.
             </p>
             <p>
+              <span className="font-medium text-text">Linking a login needs confirmation.</span>{' '}
+              When a login is linked to someone who was added without one, it does not see their
+              private records until the person who manages each record confirms the link.
+            </p>
+            <p>
               <span className="font-medium text-text">One login, many families.</span> The same
               account can belong to several family workspaces with a different role in each.
             </p>
@@ -184,7 +192,9 @@ export default async function FamilyPage() {
                             {formatDate(inv.expires_at.slice(0, 10))}
                           </p>
                         </div>
-                        <RevokeInvitationButton invitationId={inv.id} />
+                        {grantable.some((r) => r.id === inv.role_id) && (
+                          <RevokeInvitationButton invitationId={inv.id} />
+                        )}
                       </li>
                     ))}
                   </ul>

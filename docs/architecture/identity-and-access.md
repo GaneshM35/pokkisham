@@ -56,6 +56,30 @@ direct SQL. Consequences:
 - Nobody, admins included, can point an existing person (and therefore their private
   records) at a different email address. An invitation that tries to do this is rejected.
 
+### Linking a login to a person who had none
+
+Someone with `manage_members` could invite an address they control and link it to a
+person without a login, such as Lakshmi. So linking alone does not unlock her records:
+
+- When `linked_user_id` is first set on an existing person, a trigger records
+  `linked_at` and sets `owner_access_pending`. Neither column can be changed directly.
+  People created by joining a family are never pending.
+- While pending, the person gets **no owner access** to the records they legally own.
+  Access through family-wide visibility, sharing grants or being a record's manager is
+  unchanged.
+- Each record's managing member confirms with `confirm_owner_access(record_type,
+record_id, member_id)`. That writes a row to `owner_access_confirmations` and an audit
+  entry. Only the manager can confirm, never the person themselves, and admins have no
+  override. Confirmations survive leaving and rejoining.
+- A confirmation is accepted only when the person has a linked login and is pending,
+  is a legal owner of that record, and belongs to the record's family. It vouches for
+  that specific login: it is deleted with the login and ignored if the person is ever
+  linked to another one. Each confirmation is audited once.
+- `private.record_manager_id` and `private.record_owner_ids` map a record to its manager
+  and legal owners. Neither is callable by clients. They return nothing today; **every
+  record table from Milestone 3 must add a branch to both**, and a catalogue test fails
+  if one is missing.
+
 ## Permissions
 
 | Permission       | Category       | Allows                                                     |
@@ -135,7 +159,10 @@ Clients query Postgres **as the signed-in user**, so RLS filters every path the 
 4. The invitee signs in or signs up with **that email address**, confirms it, and
    accepts. The invitation expires after 7 days by default (1–30 allowed) and can be used
    once.
-5. A new invitation for the same email cancels the previous one.
+5. A new invitation for the same email cancels the previous one, unless the previous one
+   grants more than you hold. Likewise, you can only cancel invitations within your own
+   permissions. Invitations to the same address in a family are serialised with a
+   transaction lock, and a unique index allows only one pending invitation per address.
 
 ## Audit log
 
@@ -148,7 +175,7 @@ their own entries.
 Logged now: `family.created`, `family.updated`, `member.added`, `member.updated`,
 `invitation.created`, `invitation.revoked`, `membership.joined`,
 `membership.role_changed`, `membership.revoked`, `membership.left`, `role.created`,
-`role.updated`.
+`role.updated`, `owner_access.confirmed`.
 
 Sensitive **reads** can't be captured by Postgres triggers. Record exports (Milestone 8)
 and document views and downloads (Milestone 6) will each write an audit entry from the
@@ -171,6 +198,7 @@ Clients have `SELECT` only, plus updating their own display name. Every other ch
 | `add_family_member`                         | `manage_members`                                |
 | `update_family_member`                      | `manage_members`, or the person themself        |
 | `create_invitation` / `revoke_invitation`   | `manage_members` (+ subset rule)                |
+| `confirm_owner_access`                      | Manager of the record, not the person           |
 | `get_invitation` / `accept_invitation`      | Signed in; token; matching confirmed email      |
 | `change_member_role` / `revoke_membership`  | `manage_members` (+ subset rule, not self)      |
 | `leave_family`                              | Active member (not the last admin)              |
@@ -179,11 +207,9 @@ Clients have `SELECT` only, plus updating their own display name. Every other ch
 
 ## Known limitations
 
-- **Linking a login to someone who never had one is a trust decision.** Someone with
-  `manage_members` could invite an address they control and link it to a person who has
-  no login, such as a child. That address would then see the records that person owns.
-  The action is audited (`links_existing_member: true`). Notifying that person's record
-  managers is planned with notifications in Milestone 7.
+- Record managers are not yet told when a person they manage records for gets a login,
+  so pending confirmations are only visible on the Family page. Notifications are planned
+  for Milestone 7.
 - Invitation links contain the token in the URL path. The invitation page sets
   `Referrer-Policy: no-referrer`, and the tokens are single-use and expire.
 - Grant management UI and owner visibility of grants arrive with record tables in

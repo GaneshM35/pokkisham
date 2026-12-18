@@ -11,6 +11,7 @@ import {
   type TestDatabase,
   type TestUser,
 } from './support/harness';
+import { unregisteredRecordTables } from './support/record-registry';
 import {
   accept,
   addUserToFamily,
@@ -415,25 +416,363 @@ describe('membership changes never change legal ownership', () => {
   it('lets a person without a login be a legal owner, and keeps ownership when they get one', async () => {
     const f = await buildFamily();
     const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
 
-    const { token } = await invite(
-      db,
-      f.arjun,
-      f.familyId,
-      lakshmi.email,
-      await systemRoleId(db, 'viewer'),
-      {
-        memberId: f.members.lakshmi,
-      },
-    );
-    await accept(db, lakshmi, token);
-
-    // As legal owner she now sees her own private record, even as a Viewer.
+    // Owner access waits for the record's manager (Priya) to confirm the link.
+    expect(await visibleTitles(lakshmi)).toEqual(['Family gold']);
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
     expect(await visibleTitles(lakshmi)).toEqual(['Family gold', 'Lakshmi pension']);
+
     const owners = await db.root.query(
       `select member_id, share_percent::text as share from sample_record_owners where record_id = $1`,
       [f.records.lakshmiPrivate],
     );
     expect(owners).toEqual([{ member_id: f.members.lakshmi, share: '100.0000' }]);
+  });
+});
+
+async function linkLogin(
+  f: Family,
+  inviter: TestUser,
+  login: TestUser,
+  role: 'admin' | 'member' | 'viewer' | string,
+  memberId = f.members.lakshmi,
+): Promise<void> {
+  const roleId = ['admin', 'member', 'viewer'].includes(role)
+    ? await systemRoleId(db, role as 'viewer')
+    : role;
+  const { token } = await invite(db, inviter, f.familyId, login.email, roleId, { memberId });
+  await accept(db, login, token);
+}
+
+function confirm(user: TestUser, recordId: string, memberId: string) {
+  return db.as(user, (s) =>
+    s.rpc('confirm_owner_access', {
+      p_record_type: 'sample_record',
+      p_record_id: recordId,
+      p_member_id: memberId,
+    }),
+  );
+}
+
+describe('linking a login to a person who had none', () => {
+  it('does not let a Family Admin take over that person’s private records', async () => {
+    const f = await buildFamily();
+    const arjunAlt = await db.createUser({ name: 'Arjun (second account)' });
+    await linkLogin(f, f.arjun, arjunAlt, 'viewer');
+
+    expect(await visibleTitles(arjunAlt)).toEqual(['Family gold']);
+    // The admin cannot confirm it himself: only the record's manager can.
+    await expect(confirm(f.arjun, f.records.lakshmiPrivate, f.members.lakshmi)).rejects.toThrow(
+      /Not allowed/,
+    );
+    expect(await visibleTitles(arjunAlt)).toEqual(['Family gold']);
+  });
+
+  it('does not let an administration-only role reach records through a linked login', async () => {
+    const f = await buildFamily();
+    const managerRole = (
+      await db.root.query<{ role_id: string }>(
+        `select role_id from family_memberships where user_id = $1 and status = 'active'`,
+        [f.ravi.id],
+      )
+    )[0]!.role_id;
+    const raviAlt = await db.createUser({ name: 'Ravi (second account)' });
+    await linkLogin(f, f.ravi, raviAlt, managerRole);
+
+    expect(await visibleTitles(raviAlt)).toEqual([]);
+  });
+
+  it('accepts confirmation only from the record’s manager, never from the person', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+
+    for (const user of [f.kavin, f.ravi, f.outsider, lakshmi]) {
+      await expect(confirm(user, f.records.lakshmiPrivate, f.members.lakshmi)).rejects.toThrow(
+        /Not allowed/,
+      );
+    }
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
+
+    const log = await db.root.query<{ action: string; actor_user_id: string }>(
+      `select action, actor_user_id from audit_logs where action = 'owner_access.confirmed'`,
+    );
+    expect(log).toContainEqual({ action: 'owner_access.confirmed', actor_user_id: f.priya.id });
+  });
+
+  it('records when and how a login was linked, and the state cannot be reset', async () => {
+    const f = await buildFamily();
+    const before = await db.root.query<{ pending: boolean; linked_at: string | null }>(
+      `select owner_access_pending as pending, linked_at from family_members where id = $1`,
+      [f.members.lakshmi],
+    );
+    expect(before).toEqual([{ pending: false, linked_at: null }]);
+
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    const after = await db.root.query<{ pending: boolean; linked: boolean }>(
+      `select owner_access_pending as pending, linked_at is not null as linked
+       from family_members where id = $1`,
+      [f.members.lakshmi],
+    );
+    expect(after).toEqual([{ pending: true, linked: true }]);
+
+    // People who joined with their own login are not affected.
+    const priya = await db.root.query<{ pending: boolean }>(
+      `select owner_access_pending as pending from family_members where id = $1`,
+      [f.members.priya],
+    );
+    expect(priya).toEqual([{ pending: false }]);
+
+    await expect(
+      db.root.query(`update family_members set owner_access_pending = false where id = $1`, [
+        f.members.lakshmi,
+      ]),
+    ).rejects.toThrow(/cannot be changed directly/);
+  });
+
+  it('keeps confirmations when the person leaves and rejoins', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
+    await db.as(lakshmi, (s) => s.rpc('leave_family', { p_family_id: f.familyId }));
+    expect(await visibleTitles(lakshmi)).toEqual([]);
+
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    expect(await visibleTitles(lakshmi)).toEqual(['Family gold', 'Lakshmi pension']);
+  });
+
+  it('protects the link state from direct writes without blocking normal changes', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+
+    for (const sql of [
+      `update family_members set linked_at = now() - interval '1 year' where id = $1`,
+      `update family_members set linked_at = null where id = $1`,
+      `update family_members set owner_access_pending = false where id = $1`,
+    ]) {
+      await expect(db.root.query(sql, [f.members.lakshmi])).rejects.toThrow(
+        /cannot be changed directly/,
+      );
+    }
+    // A first link is always pending, whatever the writer asks for…
+    const otherLogin = await db.createUser({ name: 'Someone' });
+    const babyId = await db.as(f.arjun, (s) =>
+      s.rpcValue<string>('add_family_member', { p_family_id: f.familyId, p_display_name: 'Baby' }),
+    );
+    await db.root.query(
+      `update family_members set linked_user_id = $2, owner_access_pending = false where id = $1`,
+      [babyId, otherLogin.id],
+    );
+    // …and a new person can't be inserted as already confirmed.
+    const [inserted] = await db.root.query<{ pending: boolean; linked: boolean }>(
+      `insert into family_members (family_id, display_name, owner_access_pending, linked_at)
+       values ($1, 'Inserted', true, now()) returning owner_access_pending as pending, linked_at is not null as linked`,
+      [f.familyId],
+    );
+    expect(inserted).toEqual({ pending: false, linked: false });
+    const [baby] = await db.root.query<{ pending: boolean }>(
+      `select owner_access_pending as pending from family_members where id = $1`,
+      [babyId],
+    );
+    expect(baby).toEqual({ pending: true });
+
+    // Ordinary edits, removal and rejoining still work.
+    await db.as(f.arjun, (s) =>
+      s.rpc('update_family_member', { p_member_id: f.members.lakshmi, p_display_name: 'Amma' }),
+    );
+    await db.as(lakshmi, (s) => s.rpc('leave_family', { p_family_id: f.familyId }));
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    const [after] = await db.root.query<{ name: string; pending: boolean }>(
+      `select display_name as name, owner_access_pending as pending from family_members where id = $1`,
+      [f.members.lakshmi],
+    );
+    expect(after).toEqual({ name: 'Amma', pending: true });
+  });
+
+  it('refuses to confirm a person before any login is linked', async () => {
+    const f = await buildFamily();
+    await expect(confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi)).rejects.toThrow(
+      /Not allowed/,
+    );
+    // So a login linked afterwards still has to be confirmed.
+    const arjunAlt = await db.createUser({ name: 'Arjun (second account)' });
+    await linkLogin(f, f.arjun, arjunAlt, 'viewer');
+    expect(await visibleTitles(arjunAlt)).toEqual(['Family gold']);
+  });
+
+  it('refuses confirmations for people who are not owners of the record', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    // Priya manages "Priya savings", but Lakshmi doesn't own it.
+    await expect(confirm(f.priya, f.records.priyaPrivate, f.members.lakshmi)).rejects.toThrow(
+      /Not allowed/,
+    );
+    // Kavin joined with his own login, so there is nothing to confirm.
+    await expect(confirm(f.priya, f.records.priyaPrivate, f.members.kavin)).rejects.toThrow(
+      /Not allowed/,
+    );
+    // Priya owns the joint deposit Arjun manages, but she joined with her own login.
+    await expect(confirm(f.arjun, f.records.joint, f.members.priya)).rejects.toThrow(/Not allowed/);
+    // Unknown records, record types and people are refused the same way.
+    await expect(confirm(f.priya, crypto.randomUUID(), f.members.lakshmi)).rejects.toThrow(
+      /Not allowed/,
+    );
+    await expect(
+      db.as(f.priya, (s) =>
+        s.rpc('confirm_owner_access', {
+          p_record_type: 'unknown_record',
+          p_record_id: f.records.lakshmiPrivate,
+          p_member_id: f.members.lakshmi,
+        }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+    await expect(confirm(f.priya, f.records.lakshmiPrivate, crypto.randomUUID())).rejects.toThrow(
+      /Not allowed/,
+    );
+    expect(
+      await db.root.query(`select 1 from owner_access_confirmations where family_id = $1`, [
+        f.familyId,
+      ]),
+    ).toEqual([]);
+  });
+
+  it('refuses confirmations across families', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+
+    // The outsider manages a record in their own family and tries to confirm Lakshmi on it.
+    const [other] = await db.root.query<{ family_id: string; member_id: string }>(
+      `select family_id, member_id from family_memberships where user_id = $1 and status = 'active'`,
+      [f.outsider.id],
+    );
+    const outsiderRecord = await insertRecord(
+      other!.family_id,
+      'Outsider asset',
+      '1',
+      'private',
+      other!.member_id,
+      [[other!.member_id, '100']],
+    );
+    await expect(confirm(f.outsider, outsiderRecord, f.members.lakshmi)).rejects.toThrow(
+      /Not allowed/,
+    );
+  });
+
+  it('does not carry a confirmation over to a different login for the same person', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
+    expect(await visibleTitles(lakshmi)).toContain('Lakshmi pension');
+
+    // Her account is deleted, which unlinks the person, and an admin links another login.
+    await db.root.query(`delete from auth.users where id = $1`, [lakshmi.id]);
+    // With no login linked there is nothing to confirm.
+    await expect(confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi)).rejects.toThrow(
+      /Not allowed/,
+    );
+    const arjunAlt = await db.createUser({ name: 'Arjun (second account)' });
+    await linkLogin(f, f.arjun, arjunAlt, 'viewer');
+
+    expect(await visibleTitles(arjunAlt)).toEqual(['Family gold']);
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
+    expect(await visibleTitles(arjunAlt)).toEqual(['Family gold', 'Lakshmi pension']);
+  });
+
+  it('records each confirmation once', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
+    const log = await db.root.query(
+      `select 1 from audit_logs where action = 'owner_access.confirmed' and family_id = $1`,
+      [f.familyId],
+    );
+    expect(log).toHaveLength(1);
+  });
+
+  it('treats unknown people and mismatched families as unconfirmed', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
+    const [other] = await db.root.query<{ family_id: string }>(
+      `select family_id from family_memberships where user_id = $1`,
+      [f.outsider.id],
+    );
+    const [row] = await db.root.query<Record<string, boolean>>(
+      `select
+         private.owner_access_confirmed($1, 'sample_record', $2, $3) as confirmed,
+         private.owner_access_confirmed($1, 'sample_record', $2, gen_random_uuid()) as missing,
+         private.owner_access_confirmed($4, 'sample_record', $2, $3) as wrong_family,
+         private.owner_access_confirmed($1, 'other_record', $2, $3) as wrong_type,
+         private.owner_access_confirmed($1, 'sample_record', $5, $3) as wrong_record`,
+      [
+        f.familyId,
+        f.records.lakshmiPrivate,
+        f.members.lakshmi,
+        other!.family_id,
+        f.records.priyaPrivate,
+      ],
+    );
+    expect(row).toEqual({
+      confirmed: true,
+      missing: false,
+      wrong_family: false,
+      wrong_type: false,
+      wrong_record: false,
+    });
+
+    // A confirmation recorded for any other login does not count.
+    await db.root.query(
+      `update owner_access_confirmations set linked_user_id = $2 where member_id = $1`,
+      [f.members.lakshmi, f.priya.id],
+    );
+    const [stale] = await db.root.query<{ confirmed: boolean }>(
+      `select private.owner_access_confirmed($1, 'sample_record', $2, $3) as confirmed`,
+      [f.familyId, f.records.lakshmiPrivate, f.members.lakshmi],
+    );
+    expect(stale).toEqual({ confirmed: false });
+  });
+
+  it('detects record tables missing from the owner-confirmation helpers', async () => {
+    expect(await unregisteredRecordTables(db.root)).toEqual([]);
+    await db.root.query(
+      `create table public.unregistered_records (id uuid primary key, managed_by_member_id uuid)`,
+    );
+    await db.root.query(
+      `create table public.unregistered_record_owners (record_id uuid, member_id uuid, share_percent numeric)`,
+    );
+    try {
+      expect(await unregisteredRecordTables(db.root)).toEqual([
+        'record_manager_id: unregistered_records',
+        'record_owner_ids: unregistered_record_owners',
+      ]);
+    } finally {
+      await db.root.query(`drop table public.unregistered_records`);
+      await db.root.query(`drop table public.unregistered_record_owners`);
+    }
+  });
+
+  it('hides confirmations from a confirmer who has left the family', async () => {
+    const f = await buildFamily();
+    const lakshmi = await db.createUser({ name: 'Lakshmi' });
+    await linkLogin(f, f.arjun, lakshmi, 'viewer');
+    await confirm(f.priya, f.records.lakshmiPrivate, f.members.lakshmi);
+    const read = (user: TestUser) =>
+      db.as(user, (s) => s.query(`select record_id from owner_access_confirmations`));
+    expect(await read(f.priya)).toHaveLength(1);
+    expect(await read(lakshmi)).toHaveLength(1);
+    expect(await read(f.kavin)).toEqual([]);
+
+    await db.as(f.priya, (s) => s.rpc('leave_family', { p_family_id: f.familyId }));
+    expect(await read(f.priya)).toEqual([]);
   });
 });

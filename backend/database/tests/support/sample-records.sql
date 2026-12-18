@@ -73,3 +73,36 @@ create view public.sample_record_totals with (security_invoker = true) as
 
 revoke all on public.sample_record_totals from anon, authenticated;
 grant select on public.sample_record_totals to authenticated;
+
+-- Every record table registers its manager and owner lookups, so the manager
+-- can confirm owner access for a newly linked login.
+create or replace function private.record_owner_ids(p_record_type text, p_record_id uuid)
+returns uuid[]
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_record_type = 'sample_record' then
+    return (select coalesce(array_agg(member_id), '{}') from public.sample_record_owners
+            where record_id = p_record_id);
+  end if;
+  return null;
+end;
+$$;
+
+create or replace function private.record_manager_id(p_record_type text, p_record_id uuid)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_record_type = 'sample_record' then
+    return (select managed_by_member_id from public.sample_records where id = p_record_id);
+  end if;
+  return null;
+end;
+$$;

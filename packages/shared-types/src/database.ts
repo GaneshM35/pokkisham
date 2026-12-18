@@ -60,6 +60,10 @@ export interface Database {
           display_name: string;
           relationship: string | null;
           linked_user_id: string | null;
+          /** When a login was linked to this person. */
+          linked_at: string | null;
+          /** Linked after the person existed without a login: owner access needs per-record confirmation. */
+          owner_access_pending: boolean;
           created_by_user_id: string | null;
           created_at: string;
           updated_at: string;
@@ -67,6 +71,28 @@ export interface Database {
         Insert: NoWrites;
         Update: NoWrites;
         Relationships: [Rel<'family_members_family_id_fkey', ['family_id'], 'families', ['id']>];
+      };
+      owner_access_confirmations: {
+        Row: {
+          family_id: string;
+          record_type: string;
+          record_id: string;
+          member_id: string;
+          linked_user_id: string;
+          confirmed_by_user_id: string | null;
+          created_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [
+          Rel<'owner_access_confirmations_family_id_fkey', ['family_id'], 'families', ['id']>,
+          Rel<
+            'owner_access_confirmations_member_id_family_id_fkey',
+            ['member_id', 'family_id'],
+            'family_members',
+            ['id', 'family_id']
+          >,
+        ];
       };
       permissions: {
         Row: { key: string; category: PermissionCategory; description: string };
@@ -219,6 +245,10 @@ export interface Database {
         Returns: { invitation_id: string; invite_token: string; invite_expires_at: string }[];
       };
       revoke_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
+      confirm_owner_access: {
+        Args: { p_record_type: string; p_record_id: string; p_member_id: string };
+        Returns: undefined;
+      };
       get_invitation: {
         Args: { p_token: string };
         Returns: {
