@@ -1,103 +1,186 @@
 import type { Metadata } from 'next';
-import { Database, Palette, UserRound } from 'lucide-react';
+import { Check, Minus } from 'lucide-react';
+import {
+  ADMIN_PERMISSIONS,
+  DATA_PERMISSIONS,
+  PERMISSION_LABELS,
+  type Permission,
+} from '@pokkisham/shared-types';
+import {
+  CustomRoleForm,
+  FamilySettingsForm,
+  PasswordResetLinkForm,
+  ProfileForm,
+} from '@/components/settings/settings-forms';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
-import { supabaseConfig } from '@/lib/env';
+import { auditLabel } from '@/lib/audit-labels';
+import { loadFamilyRoles } from '@/lib/family-data';
+import { createSupabaseServerClient } from '@/lib/supabase/server';
+import { requireWorkspace } from '@/lib/workspace';
 
 export const metadata: Metadata = { title: 'Settings' };
 
-const ENV_NAMES = {
-  url: 'NEXT_PUBLIC_SUPABASE_URL',
-  publishableKey: 'NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY',
-} as const;
+const TIME_FORMAT = new Intl.DateTimeFormat('en-IN', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'Asia/Kolkata',
+});
 
-function SupabaseStatus() {
-  switch (supabaseConfig.status) {
-    case 'configured':
-      return (
-        <div className="space-y-1.5">
-          <Badge variant="positive">Configured</Badge>
-          <p className="text-sm text-text-muted">
-            Public URL and publishable key are present and well-formed. The connection itself is not
-            used or verified until sign-in arrives in Milestone 2.
-          </p>
-        </div>
-      );
-    case 'missing':
-    case 'invalid': {
-      const keys =
-        supabaseConfig.status === 'missing' ? supabaseConfig.missing : supabaseConfig.invalid;
-      return (
-        <div className="space-y-1.5">
-          <Badge variant="warning">
-            {supabaseConfig.status === 'missing' ? 'Not configured' : 'Invalid'}
-          </Badge>
-          <p className="text-sm text-text-muted">
-            {supabaseConfig.status === 'missing' ? 'Missing:' : 'Check the format of:'}
-          </p>
-          <ul className="space-y-1">
-            {keys.map((k) => (
-              <li key={k}>
-                <code className="rounded bg-surface-muted px-1 py-0.5 text-xs break-all">
-                  {ENV_NAMES[k]}
-                </code>
-              </li>
-            ))}
-          </ul>
-          <p className="text-sm text-text-muted">
-            Optional for now — the app runs on sample data. Copy{' '}
-            <code className="text-xs">apps/web/.env.example</code> to{' '}
-            <code className="text-xs">apps/web/.env.local</code> to configure.
-          </p>
-        </div>
-      );
-    }
-  }
-}
+export default async function SettingsPage() {
+  const { user, active, permissions } = await requireWorkspace();
+  const familyId = active.familyId;
+  const supabase = await createSupabaseServerClient();
+  const canAudit = permissions.has('view_audit_log');
 
-function Row({
-  icon: Icon,
-  title,
-  children,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex gap-4 py-4 first:pt-0 last:pb-0">
-      <Icon className="mt-0.5 size-5 shrink-0 text-text-muted" />
-      <div className="min-w-0 flex-1">
-        <h3 className="mb-1.5 text-sm font-medium">{title}</h3>
-        {children}
-      </div>
-    </div>
+  const [roles, audit, people] = await Promise.all([
+    loadFamilyRoles(familyId),
+    canAudit
+      ? supabase
+          .from('audit_logs')
+          .select('id, action, actor_user_id, created_at')
+          .eq('family_id', familyId)
+          .order('created_at', { ascending: false })
+          .limit(50)
+      : Promise.resolve({ data: [] as never[] }),
+    canAudit
+      ? supabase
+          .from('family_members')
+          .select('display_name, linked_user_id')
+          .eq('family_id', familyId)
+      : Promise.resolve({ data: [] as never[] }),
+  ]);
+  const nameByUser = new Map(
+    (people.data ?? []).flatMap((p) =>
+      p.linked_user_id ? [[p.linked_user_id, p.display_name]] : [],
+    ),
   );
-}
+  const permissionColumns: Permission[] = [...DATA_PERMISSIONS, ...ADMIN_PERMISSIONS];
 
-export default function SettingsPage() {
   return (
     <div className="space-y-6">
       <PageHeader title="Settings" />
-      <Card className="max-w-3xl">
-        <CardHeader title="Workspace & environment" />
-        <CardBody className="divide-y divide-border">
-          <Row icon={UserRound} title="Account">
-            <p className="text-sm text-text-muted">
-              Sign-up, sign-in, password reset and your profile arrive in Milestone 2.
-            </p>
-          </Row>
-          <Row icon={Database} title="Supabase">
-            <SupabaseStatus />
-          </Row>
-          <Row icon={Palette} title="Appearance">
-            <p className="text-sm text-text-muted">
-              Follows your device’s light or dark setting. A manual override is planned.
-            </p>
-          </Row>
+
+      <div className="grid gap-6 xl:grid-cols-2">
+        <Card>
+          <CardHeader title="Your account" description={user.email} />
+          <CardBody className="space-y-6">
+            <ProfileForm displayName={user.displayName} />
+            <div className="space-y-2 border-t border-border pt-5">
+              <h3 className="text-sm font-medium">Password</h3>
+              <p className="text-xs text-text-muted">
+                For security, password changes go through a link sent to your email.
+              </p>
+              <PasswordResetLinkForm />
+            </div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Workspace"
+            description={`${active.familyName} · your role: ${active.role.name}`}
+          />
+          <CardBody>
+            {permissions.has('manage_family') ? (
+              <FamilySettingsForm
+                familyId={familyId}
+                familyName={active.familyName}
+                baseCurrency={active.baseCurrency}
+              />
+            ) : (
+              <p className="text-sm text-text-muted">
+                Only members with the workspace settings permission can change these. Base currency:{' '}
+                {active.baseCurrency}.
+              </p>
+            )}
+          </CardBody>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader
+          title="Roles and permissions"
+          description="Data permissions apply only to records a person can already see. Administration permissions never reveal anyone’s records."
+        />
+        <CardBody className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-sm">
+            <thead>
+              <tr className="text-left text-xs text-text-muted">
+                <th className="py-2 pr-3 font-medium">Role</th>
+                {permissionColumns.map((p, i) => (
+                  <th
+                    key={p}
+                    className={`px-2 py-2 text-center font-medium ${i === DATA_PERMISSIONS.length ? 'border-l border-border' : ''}`}
+                  >
+                    {PERMISSION_LABELS[p]}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {roles.map((role) => (
+                <tr key={role.id}>
+                  <th scope="row" className="py-2.5 pr-3 text-left font-medium">
+                    <span className="flex items-center gap-2">
+                      {role.name}
+                      {role.isCustom && <Badge>Custom</Badge>}
+                    </span>
+                  </th>
+                  {permissionColumns.map((p, i) => (
+                    <td
+                      key={p}
+                      className={`px-2 py-2.5 text-center ${i === DATA_PERMISSIONS.length ? 'border-l border-border' : ''}`}
+                    >
+                      {role.permissions.includes(p) ? (
+                        <Check className="mx-auto size-4 text-primary" aria-label="Yes" />
+                      ) : (
+                        <Minus className="mx-auto size-4 text-text-subtle" aria-label="No" />
+                      )}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </CardBody>
+        {permissions.has('manage_roles') && (
+          <CardBody className="border-t border-border pt-5">
+            <h3 className="mb-3 text-sm font-medium">Create a custom role</h3>
+            <CustomRoleForm familyId={familyId} myPermissions={[...permissions]} />
+          </CardBody>
+        )}
       </Card>
+
+      {canAudit && (
+        <Card>
+          <CardHeader
+            title="Audit log"
+            description="Administrative actions in this workspace (latest 50). Entries cannot be edited or deleted."
+          />
+          <CardBody className="pt-2">
+            <ul className="divide-y divide-border">
+              {(audit.data ?? []).map((entry) => (
+                <li
+                  key={entry.id}
+                  className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2.5"
+                >
+                  <span className="text-sm">
+                    <span className="font-medium">
+                      {(entry.actor_user_id && nameByUser.get(entry.actor_user_id)) ?? 'Someone'}
+                    </span>{' '}
+                    {auditLabel(entry.action)}
+                  </span>
+                  <span className="ml-auto text-xs whitespace-nowrap text-text-muted">
+                    {TIME_FORMAT.format(new Date(entry.created_at))}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardBody>
+        </Card>
+      )}
     </div>
   );
 }

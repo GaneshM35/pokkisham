@@ -5,4 +5,4 @@ export * from './insurance';
 export * from './activity';
 export * from './modules';
 export type { FamilySnapshot } from './snapshot';
-export type { Database } from './database';
+export type { Database, Json, MembershipStatus, PermissionCategory, RoleKind } from './database';

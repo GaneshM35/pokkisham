@@ -81,7 +81,7 @@ export function createDemoDataset(today: ISODate): DemoDataset {
       familyId: FAMILY_ID,
       displayName: 'Arjun',
       relationship: 'Self',
-      userId: id(901),
+      linkedUserId: id(901),
       role: 'admin',
     },
     {
@@ -89,7 +89,7 @@ export function createDemoDataset(today: ISODate): DemoDataset {
       familyId: FAMILY_ID,
       displayName: 'Priya',
       relationship: 'Spouse',
-      userId: id(902),
+      linkedUserId: id(902),
       role: 'member',
     },
     {
@@ -97,7 +97,7 @@ export function createDemoDataset(today: ISODate): DemoDataset {
       familyId: FAMILY_ID,
       displayName: 'Lakshmi',
       relationship: 'Mother',
-      userId: null,
+      linkedUserId: null,
       role: null,
     },
     {
@@ -105,7 +105,7 @@ export function createDemoDataset(today: ISODate): DemoDataset {
       familyId: FAMILY_ID,
       displayName: 'Kavin',
       relationship: 'Son',
-      userId: null,
+      linkedUserId: null,
       role: null,
     },
   ];

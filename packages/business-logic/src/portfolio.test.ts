@@ -28,10 +28,17 @@ const members: FamilyMember[] = [
     familyId: FAMILY,
     displayName: 'A',
     relationship: 'Self',
-    userId: 'u-a',
+    linkedUserId: 'u-a',
     role: 'admin',
   },
-  { id: 'b', familyId: FAMILY, displayName: 'B', relationship: 'Spouse', userId: null, role: null },
+  {
+    id: 'b',
+    familyId: FAMILY,
+    displayName: 'B',
+    relationship: 'Spouse',
+    linkedUserId: null,
+    role: null,
+  },
 ];
 
 const inr = (amount: string): Money => ({ amount, currency: 'INR' });

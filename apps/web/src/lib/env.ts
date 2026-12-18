@@ -22,3 +22,11 @@ export function requireSupabaseConfig(): PublicSupabaseConfig {
   if (supabaseConfig.status !== 'configured') throw new SupabaseNotConfiguredError();
   return supabaseConfig.config;
 }
+
+/**
+ * Base URL used in auth emails (confirmation, password reset). Must be listed
+ * under Supabase → Authentication → URL Configuration → Redirect URLs.
+ */
+export function siteUrl(): string {
+  return (process.env.SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+}

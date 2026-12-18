@@ -3,7 +3,13 @@ import { StyleSheet, Text, View } from 'react-native';
 import { brand } from '@pokkisham/ui-tokens';
 import { useTheme } from './theme';
 
-export function LogoHeader() {
+export function LogoHeader({
+  showDemoBadge = true,
+  right,
+}: {
+  showDemoBadge?: boolean;
+  right?: ReactNode;
+}) {
   const { c } = useTheme();
   return (
     <View style={styles.row}>
@@ -14,9 +20,12 @@ export function LogoHeader() {
         <Text style={[styles.wordmark, { color: c.text }]}>{brand.name}</Text>
         <Text style={{ color: c.textMuted, fontSize: 12 }}>{brand.tamilName}</Text>
       </View>
-      <View style={[styles.pill, { backgroundColor: c.warningSoft }]}>
-        <Text style={{ color: c.warning, fontSize: 11, fontWeight: '600' }}>Demo</Text>
-      </View>
+      {showDemoBadge && (
+        <View style={[styles.pill, { backgroundColor: c.warningSoft }]}>
+          <Text style={{ color: c.warning, fontSize: 11, fontWeight: '600' }}>Demo</Text>
+        </View>
+      )}
+      {right}
     </View>
   );
 }

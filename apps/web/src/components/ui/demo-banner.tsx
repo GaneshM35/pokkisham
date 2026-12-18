@@ -9,7 +9,7 @@ export function DemoBanner({ notice }: { notice: string }) {
       <FlaskConical className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
       <p>
         <span className="font-semibold text-warning">Sample data. </span>
-        {notice} Real records will replace this once sign-in and data entry are available.
+        {notice} Your family’s real records will replace this once data entry arrives (Milestone 3).
       </p>
     </div>
   );

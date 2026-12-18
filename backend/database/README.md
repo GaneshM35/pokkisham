@@ -1,22 +1,97 @@
-# Database conventions
+# Database conventions and authorization tests
 
-Applies from the first migration (Milestone 2). See
-[`docs/database-schema/conceptual-schema.md`](../../docs/database-schema/conceptual-schema.md)
-for the entity model.
+See [`docs/database-schema/conceptual-schema.md`](../../docs/database-schema/conceptual-schema.md)
+for the entity model and
+[`docs/architecture/identity-and-access.md`](../../docs/architecture/identity-and-access.md)
+for the access rules.
+
+## Conventions
 
 - **Keys:** `uuid` primary keys (`gen_random_uuid()`), foreign keys with explicit
-  `on delete` behaviour. Financial records use `on delete restrict` — history is never
-  cascaded away.
+  `on delete` behaviour. History is never cascaded away (`on delete restrict`).
 - **Money:** `numeric(20, 4)` amount + `char(3)` currency column. Never `float`/`real`/`money`.
 - **Quantities:** `numeric(24, 8)` (mutual fund units, fractional shares, grams of gold).
 - **Dates:** `date` for calendar facts (trade date, maturity), `timestamptz` for events.
-- **Timestamps:** every table has `created_at`, `updated_at` (trigger-maintained).
-- **Tenancy:** every family-owned table has `family_id uuid not null`, indexed.
+- **Timestamps:** `created_at`, `updated_at` (trigger `private.touch_updated_at`).
+- **Tenancy:** every family-owned table has `family_id uuid not null`, indexed, and
+  `unique (id, family_id)` so children can use composite same-family foreign keys.
+- **People references:** always `(member_id, family_id) → family_members (id, family_id)`.
 - **Ownership:** legal owners live in a join table pointing at `family_members`, never at
   `auth.users`. `managed_by_member_id` records who maintains the row.
 - **Soft delete:** financial records use `archived_at` instead of `DELETE`.
-- **RLS:** enabled on every table in `public` with no exceptions. Policies call
-  `security definer` helper functions (e.g. `is_family_member(family_id)`,
-  `can_view_record(...)`) kept in a private schema.
-- **Tests:** each policy gets pgTAP or SQL-level tests covering own-family access,
-  cross-family denial and privacy-level rules.
+- **RLS:** enabled on every table in `public`, policies `to authenticated` only. Record
+  tables call `private.can_view_record` / `can_edit_record` / `can_create_record`.
+- **Privileges:** start from `revoke all … from anon, authenticated` (Supabase grants
+  everything by default), then grant only what is needed. Prefer RPCs for writes.
+- **Functions:** `security definer` functions always set `search_path = ''` and qualify
+  every name. Helpers live in the `private` schema, which the Data API doesn't expose.
+- **Views:** `with (security_invoker = true)`, always.
+- **Audit:** sensitive changes write to `audit_logs` via `private.write_audit` inside the
+  same transaction, with no names, emails or amounts.
+
+## Tests
+
+```bash
+npm run test:db       # just the database suites
+npm test              # everything
+```
+
+The tests start an embedded PostgreSQL ([PGlite](https://pglite.dev)), load
+`tests/support/supabase-shim.sql`, then apply every migration in order. The shim
+provides:
+
+- the Supabase roles (`anon`, `authenticated`, `service_role`);
+- `auth.users`;
+- `auth.uid()` / `auth.jwt()`, which read `request.jwt.claims`;
+- Supabase's default "grant everything" privileges on `public`.
+
+`db.as(user, …)` runs queries in a transaction as the `authenticated` role with that
+user's JWT claims, exactly like PostgREST does.
+
+| File                               | Covers                                                                  |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `tests/catalog.test.ts`            | Structural rules for every table, function, view and policy             |
+| `tests/workspace.test.ts`          | Profiles, families, invitations, roles, revocation, multi-family, audit |
+| `tests/record-access.test.ts`      | Record privacy levels, ownership and aggregates via a reference table   |
+| `tests/support/sample-records.sql` | **Test-only** reference record table showing the required RLS wiring    |
+
+When adding a record table in a later milestone, copy the wiring from
+`sample-records.sql` and add tests to `record-access.test.ts` (or a sibling) for the new
+table.
+
+PGlite is real PostgreSQL compiled to WebAssembly. It is not a hosted Supabase database,
+so the same rules are also verified against the hosted project (below).
+
+## Hosted end-to-end tests (opt-in)
+
+```bash
+npm run test:hosted
+```
+
+These run against the **linked** Supabase project. They need `npx supabase login`,
+`npx supabase link`, and the URL plus publishable key in `apps/web/.env.local`. They
+never run as part of `npm test`.
+
+1. **Setup.** Confirmed synthetic users (`e2e-<run>-…@example.com`) are inserted into
+   `auth.users` through the CLI's own login. No secret API key or database password is
+   used.
+2. **Tests.** Every check then goes through the real Auth API and PostgREST with the
+   publishable key, exactly like the apps:
+   - sign-in;
+   - email confirmation required;
+   - the password policy;
+   - sign-out revoking the refresh token;
+   - workspaces, invitations, roles and the escalation rules;
+   - direct-write refusal;
+   - cross-family isolation;
+   - multiple families per login;
+   - revocation and rejoining;
+   - the audit log.
+3. **Record privacy.** These checks run inside a transaction that is **always rolled
+   back**, because record tables don't exist until Milestone 3. They load
+   `tests/support/sample-records.sql`, then switch to each real test user exactly as
+   PostgREST does.
+4. **Cleanup.** The run's users and families are deleted. Audit rows remain because the
+   log is append-only by design; they contain IDs and action names only.
+
+Use a development project only. Never point this at a project that holds real data.

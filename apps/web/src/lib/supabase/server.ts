@@ -21,8 +21,7 @@ export async function createSupabaseServerClient() {
             cookieStore.set(name, value, options);
           }
         } catch {
-          // Server Components cannot write cookies. Session refresh will be
-          // handled in the request proxy when auth lands (Milestone 2).
+          // Server Components cannot write cookies; the proxy refreshes sessions.
         }
       },
     },

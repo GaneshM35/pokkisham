@@ -1,14 +1,262 @@
 /**
- * Supabase database type map.
+ * Supabase database type map for the tables and RPCs clients can use.
  *
- * Placeholder until the first migration lands in Milestone 2. Regenerate with:
- *   npx supabase gen types typescript --local > packages/shared-types/src/database.ts
+ * Hand-maintained to match backend/supabase/migrations. Once the project is
+ * linked, it can be regenerated with:
+ *   npx supabase gen types typescript --linked --schema public \
+ *     --workdir backend > packages/shared-types/src/database.ts
+ *
+ * Clients have SELECT only (plus their own display name); every other write is
+ * an RPC, so Insert types are intentionally empty.
  */
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+
+type NoWrites = Record<string, never>;
+
+interface Rel<
+  Name extends string,
+  Cols extends string[],
+  Ref extends string,
+  RefCols extends string[],
+> {
+  foreignKeyName: Name;
+  columns: Cols;
+  isOneToOne: false;
+  referencedRelation: Ref;
+  referencedColumns: RefCols;
+}
+
+export type MembershipStatus = 'active' | 'revoked';
+export type RoleKind = 'admin' | 'member' | 'viewer' | 'custom';
+export type PermissionCategory = 'data' | 'administration';
+
 export interface Database {
   public: {
-    Tables: Record<never, never>;
+    Tables: {
+      user_profiles: {
+        Row: { id: string; display_name: string; created_at: string; updated_at: string };
+        Insert: NoWrites;
+        Update: { display_name?: string };
+        Relationships: [];
+      };
+      families: {
+        Row: {
+          id: string;
+          name: string;
+          base_currency: string;
+          created_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
+      family_members: {
+        Row: {
+          id: string;
+          family_id: string;
+          display_name: string;
+          relationship: string | null;
+          linked_user_id: string | null;
+          created_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [Rel<'family_members_family_id_fkey', ['family_id'], 'families', ['id']>];
+      };
+      permissions: {
+        Row: { key: string; category: PermissionCategory; description: string };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
+      roles: {
+        Row: {
+          id: string;
+          family_id: string | null;
+          kind: RoleKind;
+          name: string;
+          description: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [Rel<'roles_family_id_fkey', ['family_id'], 'families', ['id']>];
+      };
+      role_permissions: {
+        Row: { role_id: string; permission_key: string };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [
+          Rel<'role_permissions_role_id_fkey', ['role_id'], 'roles', ['id']>,
+          Rel<'role_permissions_permission_key_fkey', ['permission_key'], 'permissions', ['key']>,
+        ];
+      };
+      family_memberships: {
+        Row: {
+          id: string;
+          family_id: string;
+          user_id: string;
+          member_id: string;
+          role_id: string;
+          status: MembershipStatus;
+          joined_at: string;
+          revoked_at: string | null;
+          revoked_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [
+          Rel<'family_memberships_family_id_fkey', ['family_id'], 'families', ['id']>,
+          Rel<
+            'family_memberships_member_id_family_id_fkey',
+            ['member_id', 'family_id'],
+            'family_members',
+            ['id', 'family_id']
+          >,
+          Rel<'family_memberships_role_id_fkey', ['role_id'], 'roles', ['id']>,
+        ];
+      };
+      family_invitations: {
+        Row: {
+          id: string;
+          family_id: string;
+          email: string;
+          role_id: string;
+          member_id: string | null;
+          new_member_display_name: string | null;
+          new_member_relationship: string | null;
+          invited_by_user_id: string | null;
+          expires_at: string;
+          accepted_at: string | null;
+          accepted_by_user_id: string | null;
+          revoked_at: string | null;
+          revoked_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [
+          Rel<'family_invitations_family_id_fkey', ['family_id'], 'families', ['id']>,
+          Rel<'family_invitations_role_id_fkey', ['role_id'], 'roles', ['id']>,
+          Rel<
+            'family_invitations_member_id_family_id_fkey',
+            ['member_id', 'family_id'],
+            'family_members',
+            ['id', 'family_id']
+          >,
+        ];
+      };
+      record_access_grants: {
+        Row: {
+          id: string;
+          family_id: string;
+          record_type: string;
+          record_id: string;
+          grantee_member_id: string;
+          access_level: 'view' | 'edit';
+          granted_by_user_id: string | null;
+          created_at: string;
+          revoked_at: string | null;
+          revoked_by_user_id: string | null;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
+      audit_logs: {
+        Row: {
+          id: number;
+          family_id: string | null;
+          actor_user_id: string | null;
+          action: string;
+          target_type: string | null;
+          target_id: string | null;
+          metadata: Json;
+          created_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
+    };
     Views: Record<never, never>;
-    Functions: Record<never, never>;
+    Functions: {
+      create_family: {
+        Args: { p_name: string; p_display_name: string; p_relationship?: string | null };
+        Returns: string;
+      };
+      update_family: {
+        Args: { p_family_id: string; p_name: string; p_base_currency: string };
+        Returns: undefined;
+      };
+      add_family_member: {
+        Args: { p_family_id: string; p_display_name: string; p_relationship?: string | null };
+        Returns: string;
+      };
+      update_family_member: {
+        Args: { p_member_id: string; p_display_name: string; p_relationship?: string | null };
+        Returns: undefined;
+      };
+      create_invitation: {
+        Args: {
+          p_family_id: string;
+          p_email: string;
+          p_role_id: string;
+          p_member_id?: string | null;
+          p_display_name?: string | null;
+          p_relationship?: string | null;
+          p_valid_days?: number;
+        };
+        Returns: { invitation_id: string; invite_token: string; invite_expires_at: string }[];
+      };
+      revoke_invitation: { Args: { p_invitation_id: string }; Returns: undefined };
+      get_invitation: {
+        Args: { p_token: string };
+        Returns: {
+          family_name: string;
+          role_name: string;
+          invited_by_name: string;
+          expires_at: string;
+          status: 'pending' | 'accepted' | 'revoked' | 'expired';
+          email_matches: boolean;
+        }[];
+      };
+      accept_invitation: { Args: { p_token: string }; Returns: string };
+      change_member_role: {
+        Args: { p_membership_id: string; p_role_id: string };
+        Returns: undefined;
+      };
+      revoke_membership: { Args: { p_membership_id: string }; Returns: undefined };
+      leave_family: { Args: { p_family_id: string }; Returns: undefined };
+      create_custom_role: {
+        Args: {
+          p_family_id: string;
+          p_name: string;
+          p_permissions: string[];
+          p_description?: string | null;
+        };
+        Returns: string;
+      };
+      update_custom_role: {
+        Args: {
+          p_role_id: string;
+          p_name: string;
+          p_permissions: string[];
+          p_description?: string | null;
+        };
+        Returns: undefined;
+      };
+      get_my_permissions: { Args: { p_family_id: string }; Returns: string[] };
+    };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;
   };

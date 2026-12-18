@@ -12,7 +12,7 @@ import {
 import { APP_MODULES, type AppModule, type AppModuleId } from '@pokkisham/shared-types';
 
 /** Highest milestone delivered so far; later modules render as placeholders. */
-export const CURRENT_MILESTONE = 1;
+export const CURRENT_MILESTONE = 2;
 
 const ICONS: Record<AppModuleId, LucideIcon> = {
   overview: LayoutDashboard,

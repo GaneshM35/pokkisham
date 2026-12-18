@@ -1,0 +1,151 @@
+/**
+ * Structural guarantees that must hold for EVERY table, view and function —
+ * including ones added in later milestones. If one of these fails, a new
+ * migration forgot RLS, leaked a privilege or created a bypass.
+ */
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createTestDatabase, type TestDatabase } from './support/harness';
+
+let db: TestDatabase;
+
+beforeAll(async () => {
+  db = await createTestDatabase();
+}, 120_000);
+
+afterAll(() => db?.close());
+
+describe('database catalogue', () => {
+  it('enables RLS on every table in public', async () => {
+    const rows = await db.root.query<{ relname: string }>(`
+      select c.relname from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind in ('r', 'p') and not c.relrowsecurity
+    `);
+    expect(rows).toEqual([]);
+  });
+
+  it('gives anon no table privileges and no function access', async () => {
+    const tables = await db.root.query(`
+      select table_name, privilege_type from information_schema.role_table_grants
+      where grantee in ('anon', 'PUBLIC') and table_schema in ('public', 'private')
+    `);
+    expect(tables).toEqual([]);
+
+    const functions = await db.root.query<{ proname: string }>(`
+      select p.proname from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname in ('public', 'private')
+        and (has_function_privilege('anon', p.oid, 'execute'))
+    `);
+    expect(functions).toEqual([]);
+  });
+
+  it('lets authenticated users write to no table directly, except their display name', async () => {
+    const tableWrites = await db.root.query(`
+      select table_name, privilege_type from information_schema.role_table_grants
+      where grantee = 'authenticated' and table_schema = 'public'
+        and privilege_type <> 'SELECT'
+    `);
+    expect(tableWrites).toEqual([]);
+
+    const columnWrites = await db.root.query<{ table_name: string; column_name: string }>(`
+      select table_name, column_name from information_schema.column_privileges
+      where grantee = 'authenticated' and table_schema = 'public'
+        and privilege_type <> 'SELECT'
+      order by 1, 2
+    `);
+    expect(columnWrites).toEqual([{ table_name: 'user_profiles', column_name: 'display_name' }]);
+  });
+
+  it('never exposes invitation token hashes to clients', async () => {
+    const rows = await db.root.query(`
+      select 1 from information_schema.column_privileges
+      where grantee = 'authenticated' and table_name = 'family_invitations'
+        and column_name = 'token_hash'
+    `);
+    expect(rows).toEqual([]);
+  });
+
+  it('scopes every policy to the authenticated role', async () => {
+    const rows = await db.root.query<{ tablename: string; policyname: string }>(`
+      select tablename, policyname from pg_policies
+      where schemaname = 'public' and roles <> '{authenticated}'
+    `);
+    expect(rows).toEqual([]);
+  });
+
+  it('pins search_path on every security-definer function', async () => {
+    const rows = await db.root.query<{ proname: string }>(`
+      select p.proname from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname in ('public', 'private') and p.prosecdef
+        and not exists (
+          select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%'
+        )
+    `);
+    expect(rows).toEqual([]);
+  });
+
+  it('requires views in public to run with the caller’s permissions', async () => {
+    const rows = await db.root.query<{ relname: string }>(`
+      select c.relname from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      where n.nspname = 'public' and c.relkind = 'v'
+        and not coalesce(c.reloptions @> '{security_invoker=true}', false)
+    `);
+    expect(rows).toEqual([]);
+  });
+
+  it('keeps administration and data permissions in separate categories', async () => {
+    const rows = await db.root.query<{ key: string; category: string }>(
+      `select key, category from public.permissions order by category, key`,
+    );
+    expect(rows).toEqual([
+      { key: 'manage_family', category: 'administration' },
+      { key: 'manage_members', category: 'administration' },
+      { key: 'manage_roles', category: 'administration' },
+      { key: 'view_audit_log', category: 'administration' },
+      { key: 'create', category: 'data' },
+      { key: 'delete', category: 'data' },
+      { key: 'edit', category: 'data' },
+      { key: 'export', category: 'data' },
+      { key: 'view', category: 'data' },
+    ]);
+  });
+
+  it('seeds the three system roles with the documented permissions', async () => {
+    const rows = await db.root.query<{ kind: string; perms: string[] }>(`
+      select r.kind, array_agg(rp.permission_key order by rp.permission_key) as perms
+      from public.roles r join public.role_permissions rp on rp.role_id = r.id
+      where r.family_id is null group by r.kind order by r.kind
+    `);
+    expect(rows).toEqual([
+      {
+        kind: 'admin',
+        perms: [
+          'create',
+          'delete',
+          'edit',
+          'export',
+          'manage_family',
+          'manage_members',
+          'manage_roles',
+          'view',
+          'view_audit_log',
+        ],
+      },
+      { kind: 'member', perms: ['create', 'delete', 'edit', 'export', 'view'] },
+      { kind: 'viewer', perms: ['view'] },
+    ]);
+  });
+
+  it('makes the audit log append-only, even for the database owner', async () => {
+    await db.root.query(
+      `insert into public.audit_logs (action, target_type) values ('test.event', 'test')`,
+    );
+    await expect(db.root.query(`update public.audit_logs set action = 'x.y'`)).rejects.toThrow(
+      /append-only/,
+    );
+    await expect(db.root.query(`delete from public.audit_logs`)).rejects.toThrow(/append-only/);
+  });
+});

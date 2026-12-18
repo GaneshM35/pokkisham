@@ -10,3 +10,4 @@ apps/mobile/android
 next-env.d.ts
 apps/web/AGENTS.md
 packages/ui-tokens/theme.css
+backend/supabase/.temp

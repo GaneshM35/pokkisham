@@ -1,26 +1,45 @@
 # backend/
 
-Server-side concerns that are not part of a UI app. Nothing here runs yet — Milestone 1
-only reserves the structure.
+Server-side concerns that are not part of a UI app.
 
-| Folder               | Purpose                                                    | Arrives in     |
-| -------------------- | ---------------------------------------------------------- | -------------- |
-| `supabase/`          | Supabase CLI project: `config.toml`, SQL migrations, seeds | Milestone 2    |
-| `database/`          | Schema conventions, RLS helper functions, policy tests     | Milestone 2    |
-| `import-processors/` | Statement parsers (e.g. Zerodha), run server-side only     | Milestone 4, 8 |
-| `scheduled-jobs/`    | Reminder generation and notifications                      | Milestone 7    |
+| Folder               | Purpose                                                | Status         |
+| -------------------- | ------------------------------------------------------ | -------------- |
+| `supabase/`          | Supabase CLI project: `config.jsonc`, SQL migrations   | Milestone 2 ✅ |
+| `database/`          | Schema conventions and RLS / authorization tests       | Milestone 2 ✅ |
+| `import-processors/` | Statement parsers (e.g. Zerodha), run server-side only | Milestone 4, 8 |
+| `scheduled-jobs/`    | Reminder generation and notifications                  | Milestone 7    |
 
-## Migrations location
+## Migrations
 
-The Supabase CLI expects `<workdir>/supabase/migrations`. Rather than a separate
-`backend/migrations/` folder, Milestone 2 will run:
+All schema changes are timestamped SQL files in `supabase/migrations/`, never made
+through the dashboard.
+
+| Migration                       | Contents                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------- |
+| `…120000_identity_and_families` | Profiles, families, people, permissions, roles, memberships, invitations, grants, audit log |
+| `…120100_access_control`        | Helper functions, table privileges, RLS policies                                            |
+| `…120200_workspace_rpcs`        | The audited RPCs that are the only write path                                               |
+
+### Apply to your Supabase project
+
+The CLI is a dev dependency (`npx supabase`). It needs your project ref and the database
+password from Supabase → Project Settings → Database.
 
 ```bash
-npx supabase init --workdir backend
+npx supabase login                                   # opens the browser once
+npx supabase link --project-ref <ref> --workdir backend
+npx supabase db push --workdir backend               # applies pending migrations
 ```
 
-which creates `backend/supabase/config.toml` and `backend/supabase/migrations/`. All schema
-changes go through timestamped SQL migrations there — never through the dashboard.
+Local stack, optional (requires Docker): `npx supabase start --workdir backend`, then
+`npx supabase db reset --workdir backend` to rebuild it from the migrations.
+
+### Regenerate TypeScript types (after linking)
+
+```bash
+npx supabase gen types typescript --linked --schema public --workdir backend \
+  > packages/shared-types/src/database.ts && npx prettier --write packages/shared-types/src/database.ts
+```
 
 ## Rules
 

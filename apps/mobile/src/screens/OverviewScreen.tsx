@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   buildFamilyOverview,
@@ -12,12 +12,19 @@ import {
 import { createDemoDataset } from '@pokkisham/demo-data';
 import { APP_MODULES } from '@pokkisham/shared-types';
 import { Card, DemoBanner, LogoHeader, Stat } from '../components';
-import { supabaseConfig } from '../config';
+import type { MobileFamily } from '../session';
 import { useTheme } from '../theme';
 
 const compact = { compact: true } as const;
 
-export function OverviewScreen() {
+export interface Account {
+  email: string;
+  families: MobileFamily[] | null;
+  onSignOut: () => void;
+}
+
+/** `account` is null when Supabase is not configured (sample data only). */
+export function OverviewScreen({ account }: { account: Account | null }) {
   const { c, chart } = useTheme();
   const { snapshot, data } = useMemo(() => {
     const today = todayIn();
@@ -27,7 +34,7 @@ export function OverviewScreen() {
 
   const { netWorth, investments, allocation, coverage } = data;
   const gain = !dec(investments.absoluteReturn.amount).isNegative();
-  const upcoming = APP_MODULES.filter((m) => m.milestone > 1);
+  const upcoming = APP_MODULES.filter((m) => m.milestone > 2);
 
   return (
     <SafeAreaView
@@ -175,10 +182,48 @@ export function OverviewScreen() {
           </View>
         </Card>
 
-        <Text style={{ color: c.textSubtle, fontSize: 11, textAlign: 'center', marginTop: 4 }}>
-          Supabase:{' '}
-          {supabaseConfig.status === 'configured' ? 'configured (not yet used)' : 'not configured'}
-        </Text>
+        {account ? (
+          <Card title="Your account" subtitle={account.email}>
+            <View style={{ gap: 8 }}>
+              {account.families === null ? (
+                <Text style={{ color: c.textMuted, fontSize: 13 }}>Loading families…</Text>
+              ) : account.families.length === 0 ? (
+                <Text style={{ color: c.textMuted, fontSize: 13 }}>
+                  No family workspaces yet. Create one or accept an invitation on the web app.
+                </Text>
+              ) : (
+                account.families.map((f) => (
+                  <View
+                    key={f.familyId}
+                    style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}
+                  >
+                    <Text style={{ color: c.text, fontSize: 13, flex: 1 }}>{f.familyName}</Text>
+                    <Text style={{ color: c.textMuted, fontSize: 12 }}>{f.roleName}</Text>
+                  </View>
+                ))
+              )}
+              <Pressable
+                onPress={account.onSignOut}
+                accessibilityRole="button"
+                style={{
+                  marginTop: 6,
+                  height: 40,
+                  borderRadius: 8,
+                  borderWidth: 1,
+                  borderColor: c.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Text style={{ color: c.text, fontSize: 14, fontWeight: '500' }}>Sign out</Text>
+              </Pressable>
+            </View>
+          </Card>
+        ) : (
+          <Text style={{ color: c.textSubtle, fontSize: 11, textAlign: 'center', marginTop: 4 }}>
+            Supabase is not configured, so sign-in is unavailable. Showing sample data only.
+          </Text>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
