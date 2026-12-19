@@ -60,10 +60,43 @@ describe('database catalogue', () => {
       'can_view_record',
       'current_member_id',
       'has_permission',
+      'has_protected_session',
       'is_active_member',
       'is_record_steward',
       'my_permissions',
     ]);
+  });
+
+  it('requires a protected session on every protected table for every command', async () => {
+    const rows = await db.root.query<{ tablename: string; cmd: string; permissive: string }>(`
+      select tablename, cmd, permissive from pg_policies
+      where schemaname = 'public'
+        and policyname = 'Require a protected session'
+      order by tablename
+    `);
+    expect(rows.map((row) => row.tablename)).toEqual([
+      'audit_logs',
+      'document_owners',
+      'document_versions',
+      'documents',
+      'families',
+      'family_invitations',
+      'family_members',
+      'family_memberships',
+      'owner_access_confirmations',
+      'permissions',
+      'record_access_grants',
+      'role_permissions',
+      'roles',
+    ]);
+    expect(rows.every((row) => row.cmd === 'ALL' && row.permissive === 'RESTRICTIVE')).toBe(true);
+
+    const profiles = await db.root.query(`
+      select 1 from pg_policies
+      where schemaname = 'public' and tablename = 'user_profiles'
+        and policyname = 'Require a protected session'
+    `);
+    expect(profiles).toEqual([]);
   });
 
   it('reserves upload completion for the service role (Edge Functions)', async () => {

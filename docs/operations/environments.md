@@ -100,7 +100,8 @@ a local stack. Apply them by hand to each project and re-check after changes.
   protection if the plan offers it.
 - URL configuration: the Site URL, plus `<site>/auth/confirm` as a redirect URL. Production
   allows only production URLs; development may allow `localhost` and preview URLs.
-- MFA settings: see Phase 4 of Milestone 3.
+- MFA: TOTP enrollment and verification on. Phone MFA off. See
+  [lost-authenticator recovery](mfa-recovery.md).
 - Custom SMTP: needed before real use, because the built-in mailer is rate-limited. Use a
   free tier where possible; no purchase without approval.
 

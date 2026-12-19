@@ -21,12 +21,27 @@ export interface TestUser {
   email: string;
 }
 
+export interface SessionOptions {
+  /** Defaults to `aal2`. Pass `aal1` to simulate a password-only session. */
+  aal?: 'aal1' | 'aal2';
+}
+
 export interface TestDatabase {
   /** Superuser access: bypasses RLS. Use only for setup and for asserting ground truth. */
   root: Session;
-  createUser(options?: { name?: string; confirmed?: boolean; email?: string }): Promise<TestUser>;
+  createUser(options?: {
+    name?: string;
+    confirmed?: boolean;
+    email?: string;
+    /** Defaults to a verified TOTP factor, matching a protected test session. */
+    mfa?: boolean;
+  }): Promise<TestUser>;
   /** Runs `fn` as an authenticated user (or anon when `user` is null), inside a transaction. */
-  as<T>(user: TestUser | null, fn: (session: Session) => Promise<T>): Promise<T>;
+  as<T>(
+    user: TestUser | null,
+    fn: (session: Session) => Promise<T>,
+    options?: SessionOptions,
+  ): Promise<T>;
   /** Runs `fn` as Supabase's service_role (what Edge Functions use), inside a transaction. */
   asService<T>(fn: (session: Session) => Promise<T>): Promise<T>;
   close(): Promise<void>;
@@ -83,7 +98,7 @@ export async function createTestDatabase(extraSql: string[] = []): Promise<TestD
 
   return {
     root,
-    async createUser({ name, confirmed = true, email } = {}) {
+    async createUser({ name, confirmed = true, email, mfa = true } = {}) {
       userCounter += 1;
       const address = email ?? `person${userCounter}@example.test`;
       const [row] = await root.query<{ id: string }>(
@@ -92,14 +107,28 @@ export async function createTestDatabase(extraSql: string[] = []): Promise<TestD
          returning id`,
         [address, confirmed, name ?? null],
       );
+      if (mfa) {
+        await root.query(
+          `insert into auth.mfa_factors (user_id, friendly_name, factor_type, status)
+           values ($1, 'Test authenticator', 'totp', 'verified')`,
+          [row!.id],
+        );
+      }
       return { id: row!.id, email: address };
     },
-    as(user, fn) {
+    as(user, fn, options) {
       return pg.transaction(async (tx) => {
         await tx.exec(`set local role ${user ? 'authenticated' : 'anon'}`);
         await tx.query(`select set_config('request.jwt.claims', $1, true)`, [
           JSON.stringify(
-            user ? { sub: user.id, role: 'authenticated', email: user.email } : { role: 'anon' },
+            user
+              ? {
+                  sub: user.id,
+                  role: 'authenticated',
+                  email: user.email,
+                  aal: options?.aal ?? 'aal2',
+                }
+              : { role: 'anon' },
           ),
         ]);
         return fn(session(tx));

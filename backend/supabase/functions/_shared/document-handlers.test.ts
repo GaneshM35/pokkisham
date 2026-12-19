@@ -36,6 +36,7 @@ interface Fake {
 function fake(
   options: {
     user?: string | null;
+    aal?: string;
     userRpc?: (fn: string) => RpcResult<unknown>;
     serviceRpc?: (fn: string) => RpcResult<unknown>;
     version?: Partial<PendingVersion> | null;
@@ -46,7 +47,10 @@ function fake(
   const removed: string[] = [];
   const signedFor: Fake['signedFor'] = [];
   const services: DocumentServices = {
-    verifyUser: async (token) => (token === 'good' ? (options.user ?? USER) : null),
+    verifyUser: async (token) =>
+      token === 'good' || token === 'aal1'
+        ? { userId: options.user ?? USER, aal: token === 'aal1' ? 'aal1' : (options.aal ?? 'aal2') }
+        : null,
     userRpc: async <T>(_token: string, fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args, as: 'user' });
       return (options.userRpc?.(fn) ?? { data: null, error: null }) as RpcResult<T>;
@@ -170,6 +174,18 @@ describe('document-url', () => {
     expect(f.calls).toEqual([]);
     expect(f.signedFor).toEqual([]);
   });
+
+  it('refuses a password-only session before asking the database or signing a URL', async () => {
+    const f = fake({ userRpc: () => ({ data: PATH, error: null }) });
+    const res = await handleDocumentUrl(
+      post({ versionId: VERSION, aal: 'aal2' }, 'aal1'),
+      f.services,
+    );
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'Confirm your authenticator to continue' });
+    expect(f.calls).toEqual([]);
+    expect(f.signedFor).toEqual([]);
+  });
 });
 
 describe('document-upload: start', () => {
@@ -235,6 +251,13 @@ describe('document-upload: start', () => {
     ]) {
       expect((await handleDocumentUpload(post(bad), f.services)).status).toBe(400);
     }
+    expect(f.calls).toEqual([]);
+  });
+
+  it('refuses start for a password-only session and ignores a body assurance claim', async () => {
+    const f = fake();
+    const res = await handleDocumentUpload(post({ ...start, aal: 'aal2' }, 'aal1'), f.services);
+    expect(res.status).toBe(403);
     expect(f.calls).toEqual([]);
   });
 });
@@ -316,5 +339,13 @@ describe('document-upload: finish', () => {
     const res = await handleDocumentUpload(post(finish), f.services);
     expect(res.status).toBe(403);
     expect(f.removed).toEqual([PATH]);
+  });
+
+  it('refuses finish for a password-only session before reading Storage', async () => {
+    const f = fake();
+    const res = await handleDocumentUpload(post({ ...finish, aal: 'aal2' }, 'aal1'), f.services);
+    expect(res.status).toBe(403);
+    expect(f.calls).toEqual([]);
+    expect(f.removed).toEqual([]);
   });
 });

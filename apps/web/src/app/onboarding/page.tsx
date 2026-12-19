@@ -2,12 +2,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { AuthShell } from '@/components/auth/auth-shell';
 import { CreateFamilyForm } from '@/components/family/create-family-form';
-import { getWorkspace, requireUser } from '@/lib/workspace';
+import { getWorkspace, requireProtectedSession, requireUser } from '@/lib/workspace';
 
 export const metadata: Metadata = { title: 'Create a family workspace' };
 
 export default async function OnboardingPage() {
   const user = await requireUser();
+  await requireProtectedSession('/onboarding');
   const workspace = await getWorkspace();
   const hasFamilies = (workspace?.memberships.length ?? 0) > 0;
 

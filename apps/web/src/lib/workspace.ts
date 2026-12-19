@@ -3,6 +3,7 @@ import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { PERMISSIONS, type Permission, type RoleKind } from '@pokkisham/shared-types';
+import { mfaPath, readAssurance } from '@/lib/assurance';
 import { supabaseConfig } from '@/lib/env';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 
@@ -55,9 +56,19 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   };
 });
 
+/** Family data is loaded only after TOTP. AAL1 sessions stop here. */
+export async function requireProtectedSession(next = '/'): Promise<void> {
+  if (supabaseConfig.status !== 'configured') return;
+  const supabase = await createSupabaseServerClient();
+  const assurance = await readAssurance(supabase);
+  if (assurance === 'signed_out') redirect('/login');
+  if (assurance !== 'protected') redirect(mfaPath(assurance, next));
+}
+
 export const getWorkspace = cache(async (): Promise<Workspace | null> => {
   const user = await getCurrentUser();
   if (!user) return null;
+  await requireProtectedSession();
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { mfaPath } from '@/lib/assurance';
 import { buildContentSecurityPolicy, createNonce } from '@/lib/csp';
 import { supabaseConfig } from '@/lib/env';
 import { updateSession } from '@/lib/supabase/proxy';
@@ -7,6 +8,8 @@ import { updateSession } from '@/lib/supabase/proxy';
 const PUBLIC_PATHS = ['/login', '/signup', '/forgot-password', '/check-email', '/auth/'];
 /** Pointless when already signed in. */
 const GUEST_ONLY_PATHS = ['/login', '/signup', '/forgot-password'];
+/** Signed-in, but allowed before TOTP. Family data is not. */
+const AAL1_PATHS = ['/reset-password', '/mfa', '/mfa/'];
 
 function matches(pathname: string, paths: string[]) {
   return paths.some((p) => (p.endsWith('/') ? pathname.startsWith(p) : pathname === p));
@@ -37,7 +40,11 @@ export async function proxy(request: NextRequest) {
   // Without Supabase settings the pages render a setup notice instead.
   if (supabaseConfig.status !== 'configured') return withCsp(forward());
 
-  const { response, signedIn } = await updateSession(request, supabaseConfig.config, forward);
+  const { response, signedIn, assurance } = await updateSession(
+    request,
+    supabaseConfig.config,
+    forward,
+  );
   const { pathname, search } = request.nextUrl;
 
   if (!signedIn && !matches(pathname, PUBLIC_PATHS)) {
@@ -45,8 +52,17 @@ export async function proxy(request: NextRequest) {
     if (pathname !== '/') url.searchParams.set('next', `${pathname}${search}`);
     return withCsp(redirectWithCookies(url, response));
   }
+  if (
+    signedIn &&
+    assurance !== 'protected' &&
+    !matches(pathname, [...PUBLIC_PATHS, ...AAL1_PATHS])
+  ) {
+    const next = `${pathname}${search}`;
+    return withCsp(redirectWithCookies(new URL(mfaPath(assurance, next), request.url), response));
+  }
   if (signedIn && matches(pathname, GUEST_ONLY_PATHS)) {
-    return withCsp(redirectWithCookies(new URL('/', request.url), response));
+    const dest = assurance === 'protected' ? '/' : mfaPath(assurance);
+    return withCsp(redirectWithCookies(new URL(dest, request.url), response));
   }
   return withCsp(response);
 }

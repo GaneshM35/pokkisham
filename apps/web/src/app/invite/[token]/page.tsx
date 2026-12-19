@@ -7,7 +7,7 @@ import { AuthShell } from '@/components/auth/auth-shell';
 import { AcceptInvitationForm } from '@/components/family/accept-invitation-form';
 import { Button } from '@/components/ui/button';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
-import { requireUser } from '@/lib/workspace';
+import { requireProtectedSession, requireUser } from '@/lib/workspace';
 
 export const metadata: Metadata = {
   title: 'Family invitation',
@@ -24,6 +24,7 @@ const STATUS_MESSAGES = {
 export default async function InvitationPage({ params }: PageProps<'/invite/[token]'>) {
   const user = await requireUser();
   const { token } = await params;
+  await requireProtectedSession(`/invite/${token}`);
   const parsed = invitationTokenSchema.safeParse(token);
 
   let invitation = null;

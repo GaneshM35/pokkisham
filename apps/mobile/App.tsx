@@ -1,11 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { EnvironmentStrip } from './src/environment-strip';
 import { AppNavigation } from './src/navigation';
+import { MfaScreen } from './src/screens/MfaScreen';
 import { SignInScreen } from './src/screens/SignInScreen';
-import { useMyFamilies, useSession } from './src/session';
+import { useAssurance, useMyFamilies, useSession } from './src/session';
 import { supabase } from './src/supabase';
 import { useTheme } from './src/theme';
 import { WorkspaceProvider, type Workspace } from './src/workspace';
@@ -13,7 +14,10 @@ import { WorkspaceProvider, type Workspace } from './src/workspace';
 function Root() {
   const { c } = useTheme();
   const session = useSession();
-  const userId = session?.user.id;
+  const [assuranceTick, setAssuranceTick] = useState(0);
+  const assurance = useAssurance(session, assuranceTick);
+  const protectedSession = assurance === 'protected';
+  const userId = protectedSession ? session?.user.id : undefined;
   const email = session?.user.email ?? '';
   const { families, reload } = useMyFamilies(userId);
 
@@ -31,7 +35,7 @@ function Root() {
     [userId, email, families, reload],
   );
 
-  if (supabase && session === undefined) {
+  if (supabase && (session === undefined || (session && assurance === undefined))) {
     return (
       <View
         style={{
@@ -46,6 +50,15 @@ function Root() {
     );
   }
   if (supabase && !session) return <SignInScreen />;
+  if (supabase && session && (assurance === 'enroll' || assurance === 'challenge')) {
+    return (
+      <MfaScreen
+        key={`${assurance}-${assuranceTick}`}
+        mode={assurance}
+        onVerified={() => setAssuranceTick((value) => value + 1)}
+      />
+    );
+  }
 
   return (
     // Keyed by user so a different sign-in never sees the previous user's selection.

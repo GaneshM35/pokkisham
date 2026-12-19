@@ -36,5 +36,24 @@ export async function updateSession(
   // Do not run code between creating the client and getClaims(): it refreshes
   // the session and must see the original cookies.
   const { data } = await supabase.auth.getClaims();
-  return { response, signedIn: Boolean(data?.claims?.sub) };
+  const signedIn = Boolean(data?.claims?.sub);
+  if (!signedIn) return { response, signedIn, assurance: 'signed_out' as const };
+
+  const [assurance, factors] = await Promise.all([
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+    supabase.auth.mfa.listFactors(),
+  ]);
+  const verifiedTotp = (factors.data?.totp ?? []).some((factor) => factor.status === 'verified');
+  const protectedSession =
+    !assurance.error && !factors.error && verifiedTotp && assurance.data?.currentLevel === 'aal2';
+
+  return {
+    response,
+    signedIn,
+    assurance: protectedSession
+      ? ('protected' as const)
+      : verifiedTotp
+        ? ('challenge' as const)
+        : ('enroll' as const),
+  };
 }

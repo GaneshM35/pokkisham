@@ -45,6 +45,18 @@ $$;
 
 grant execute on function auth.jwt(), auth.uid(), auth.role() to anon, authenticated, service_role;
 
+-- Hosted Supabase owns this table. The local harness mirrors the columns the
+-- MFA checks read. Clients have no access; security-definer helpers do.
+create table auth.mfa_factors (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  friendly_name text,
+  factor_type text not null,
+  status text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
 -- Supabase Storage keeps buckets and objects in its own schema, with RLS on
 -- storage.objects. Without a policy, clients can do nothing with an object.
 create schema storage;

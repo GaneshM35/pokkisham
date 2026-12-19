@@ -19,6 +19,19 @@ const service: SupabaseClient = createClient(url, required('SUPABASE_SERVICE_ROL
   auth: noSession,
 });
 
+function verifiedAal(accessToken: string): string {
+  const payload = accessToken.split('.')[1];
+  if (!payload) return 'aal1';
+  try {
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = normalized + '='.repeat((4 - (normalized.length % 4)) % 4);
+    const json = JSON.parse(atob(padded)) as { aal?: unknown };
+    return json.aal === 'aal2' ? 'aal2' : 'aal1';
+  } catch {
+    return 'aal1';
+  }
+}
+
 function asUser(accessToken: string): SupabaseClient {
   return createClient(url, anonKey, {
     auth: noSession,
@@ -29,7 +42,9 @@ function asUser(accessToken: string): SupabaseClient {
 export const services: DocumentServices = {
   async verifyUser(accessToken) {
     const { data, error } = await service.auth.getUser(accessToken);
-    return error ? null : (data.user?.id ?? null);
+    if (error || !data.user?.id) return null;
+    // getUser has already verified the signature. Read aal only from that token.
+    return { userId: data.user.id, aal: verifiedAal(accessToken) };
   },
   async userRpc(accessToken, fn, args) {
     const { data, error } = await asUser(accessToken).rpc(fn, args);

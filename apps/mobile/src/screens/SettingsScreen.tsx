@@ -9,6 +9,7 @@ import {
   auditLabel,
   type Permission,
 } from '@pokkisham/shared-types';
+import { AuthenticatorSettings } from '../authenticator-settings';
 import { Badge, Card, FamilySwitcher, Message, ScreenTitle, styles } from '../components';
 import { loadAuditLog, loadProfileName, useLoader, type FamilyDetails } from '../family-data';
 import { Button, Section } from '../forms';
@@ -86,6 +87,14 @@ export function SettingsScreen() {
                       For security, password changes go through a link sent to your email.
                     </Text>
                     <PasswordResetLinkForm email={account.email} />
+                  </Section>
+                </View>
+                <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: 16 }}>
+                  <Section title="Authenticator">
+                    <Text style={{ color: c.textMuted, fontSize: 12 }}>
+                      A second authenticator is recommended. Family Admins cannot reset it.
+                    </Text>
+                    <AuthenticatorSettings />
                   </Section>
                 </View>
                 <View style={{ borderTopWidth: 1, borderTopColor: c.border, paddingTop: 16 }}>

@@ -6,6 +6,7 @@ import {
   PERMISSION_LABELS,
   type Permission,
 } from '@pokkisham/shared-types';
+import { MfaSettings } from '@/components/settings/mfa-settings';
 import {
   CustomRoleForm,
   FamilySettingsForm,
@@ -33,6 +34,11 @@ export default async function SettingsPage() {
   const familyId = active.familyId;
   const supabase = await createSupabaseServerClient();
   const canAudit = permissions.has('view_audit_log');
+
+  const factors = await supabase.auth.mfa.listFactors();
+  const totpFactors = (factors.data?.totp ?? [])
+    .filter((factor) => factor.status === 'verified')
+    .map((factor) => ({ id: factor.id, name: factor.friendly_name || 'Authenticator app' }));
 
   const [roles, audit, people] = await Promise.all([
     loadFamilyRoles(familyId),
@@ -73,6 +79,10 @@ export default async function SettingsPage() {
                 For security, password changes go through a link sent to your email.
               </p>
               <PasswordResetLinkForm />
+            </div>
+            <div className="space-y-2 border-t border-border pt-5">
+              <h3 className="text-sm font-medium">Authenticator</h3>
+              <MfaSettings factors={totpFactors} />
             </div>
           </CardBody>
         </Card>

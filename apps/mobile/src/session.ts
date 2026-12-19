@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import type { Session } from '@supabase/supabase-js';
+import { readAssurance, type AssuranceState } from './assurance';
 import { supabase } from './supabase';
 
 export interface MobileFamily {
@@ -21,6 +23,41 @@ export function useSession(): Session | null | undefined {
   }, []);
 
   return session;
+}
+
+/** Re-checks MFA after restore, refresh and returning to the app. */
+export function useAssurance(
+  session: Session | null | undefined,
+  refreshKey = 0,
+): AssuranceState | undefined {
+  const [assurance, setAssurance] = useState<AssuranceState | undefined>(
+    supabase ? undefined : 'signed_out',
+  );
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let cancelled = false;
+    const refresh = () => {
+      if (!session) {
+        setAssurance(session === undefined ? undefined : 'signed_out');
+        return;
+      }
+      readAssurance(client).then((next) => {
+        if (!cancelled) setAssurance(next);
+      });
+    };
+    refresh();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') refresh();
+    });
+    return () => {
+      cancelled = true;
+      sub.remove();
+    };
+  }, [session, refreshKey]);
+
+  return assurance;
 }
 
 /** Families the signed-in user can access. RLS returns only their memberships. */

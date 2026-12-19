@@ -6,10 +6,11 @@ Pokkisham (“treasure”) is a private family wealth platform: investments, ins
 documents, reminders and net worth for a whole family, with per-member ownership and
 privacy.
 
-> **Status: Milestone 2 — authentication and family workspaces.** Sign-up, sign-in,
-> password reset, family workspaces, invitations, roles and Postgres RLS are implemented
-> and tested. The dashboard still shows clearly labelled **fictional sample data**. Do not
-> enter real financial or personal information yet — see
+> **Status: Milestone 3 — family workspaces, documents and mandatory TOTP locally.**
+> Sign-up, sign-in, password reset, family workspaces, invitations, roles, documents and
+> Postgres RLS are implemented. MFA is enforced in the local database and apps. The
+> dashboard still shows clearly labelled **fictional sample data**. Do not enter real
+> financial or personal information yet — see
 > [_Required before real data_](docs/security/security-model.md#required-before-real-data).
 
 ## Repository

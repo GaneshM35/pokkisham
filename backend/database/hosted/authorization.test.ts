@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { completeTotp } from './mfa';
 import { repoRoot, runRemoteSql, sqlUuid } from './remote-sql';
 
 const enabled = process.env.POKKISHAM_HOSTED_E2E === '1';
@@ -106,6 +107,7 @@ describe.skipIf(!enabled)(`hosted record authorization (run ${run})`, () => {
         password,
       });
       if (error) throw new Error(`Sign-in failed for ${name}: ${error.message}`);
+      await completeTotp(client);
       clients[name] = client;
     }
     state.family = await rpcOk<string>(clients.owner, 'create_family', {

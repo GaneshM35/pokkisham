@@ -30,9 +30,18 @@ export interface PendingVersion {
   status: string;
 }
 
+export interface VerifiedSession {
+  userId: string;
+  /** Assurance read from the verified access token. Missing aal is aal1. */
+  aal: string;
+}
+
 export interface DocumentServices {
-  /** Verifies the access token with Supabase Auth; null when invalid or expired. */
-  verifyUser(accessToken: string): Promise<string | null>;
+  /**
+   * Verifies the access token with Supabase Auth. Returns null when the token
+   * is invalid or expired. Assurance comes only from that verified token.
+   */
+  verifyUser(accessToken: string): Promise<VerifiedSession | null>;
   /** Calls a public RPC with the user's own session. */
   userRpc<T>(accessToken: string, fn: string, args: Record<string, unknown>): Promise<RpcResult<T>>;
   /** Calls a service-role-only RPC. */
@@ -76,8 +85,14 @@ async function readRequest(
   if (req.method !== 'POST') return json(405, { error: 'Use POST' });
   const token = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!token) return json(401, { error: 'Sign in first' });
-  const userId = await services.verifyUser(token);
-  if (!userId) return json(401, { error: 'Sign in first' });
+  const session = await services.verifyUser(token);
+  if (!session) return json(401, { error: 'Sign in first' });
+  // Body fields are never trusted for assurance. A password-only session stops
+  // here, before Storage or service-role RPCs.
+  if (session.aal !== 'aal2') {
+    return json(403, { error: 'Confirm your authenticator to continue' });
+  }
+  const userId = session.userId;
   let body: unknown;
   try {
     body = await req.json();

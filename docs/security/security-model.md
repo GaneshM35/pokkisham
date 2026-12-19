@@ -1,12 +1,10 @@
 # Security model
 
-> **Current status (Milestone 3, Phase 3): record authorization is implemented locally.
-> Document storage was verified on the development project (35/35). The application is not
-> ready for real financial data or real documents.** Hosted Phase 3 checks run only after
-> `20261220120000_record_authorization.sql` is pushed to development. Before real data is
-> entered, the remaining items under
-> [_Required before real data_](#required-before-real-data) must be done, including backups,
-> a tested restore and MFA. The dashboard still shows fictional sample data.
+> **Current status (Milestone 3, Phase 4A): mandatory TOTP is implemented locally.
+> The application is not ready for real financial data or real documents.** Hosted MFA
+> checks have not been run. Before real data is entered, the remaining items under
+> [_Required before real data_](#required-before-real-data) must be done, including backups
+> and a tested restore. The dashboard still shows fictional sample data.
 
 ## What exists now
 
@@ -16,6 +14,13 @@
   password policy is at least 10 characters with letters and digits. In
   `backend/supabase/config.jsonc` it applies to the local stack; the hosted project must
   be configured in its dashboard.
+- **TOTP is mandatory** before family, invitation, document, grant or audit data.
+  `private.require_user()` still means only that someone is signed in.
+  `private.require_protected_session()` requires `aal2` and a verified TOTP factor that
+  still exists. Password-only sessions may enroll, verify, sign out, manage a password
+  under Auth’s own rules, and read or rename their own profile. A second authenticator
+  is recommended. Lost-device recovery is operator-only; see
+  [MFA recovery](../operations/mfa-recovery.md).
 - **Web:**
   - Sessions live in `httpOnly`, `SameSite=Lax` cookies (`Secure` in production) via
     `@supabase/ssr`, and a request proxy (`apps/web/src/proxy.ts`) refreshes them. All
@@ -195,25 +200,25 @@ Limits that remain:
 
 ## Threat model (summary)
 
-| Threat                                         | Mitigation                                                           | Status                           |
-| ---------------------------------------------- | -------------------------------------------------------------------- | -------------------------------- |
-| User reads another family's data               | Active-membership checks in RLS; composite same-family FKs           | ✅ Tested                        |
-| Admin reads a member's private records         | No admin override; admin and data permissions separate               | ✅ Tested                        |
-| Removed member keeps access                    | Every check requires `status = 'active'`; checked on each query      | ✅ Tested                        |
-| Member escalates their own role                | RPC-only writes; subset rule; no self-change                         | ✅ Tested                        |
-| Admin re-points a person at another login      | `linked_user_id` permanent; invitation check                         | ✅ Tested                        |
-| Manager links own login to a person's records  | Owner access withheld until the record manager confirms              | ✅ Tested                        |
-| Script steals the session                      | `httpOnly` cookies; nonce-based CSP                                  | ✅ Tested                        |
-| Invitation hijack                              | Hashed, single-use, expiring, bound to confirmed email               | ✅ Tested                        |
-| Tampered client sends forged IDs               | RLS `WITH CHECK`, RPC checks, composite FKs                          | ✅ Tested                        |
-| Secret key exposure                            | Not used by apps; never `NEXT_PUBLIC_`/`EXPO_PUBLIC_`; test guard    | ✅ Tested                        |
-| Aggregates bypass RLS                          | `security_invoker` views only; catalogue test                        | ✅ Tested                        |
-| Leaked document URL                            | Private bucket; 60-second URLs issued only after an RLS check        | ✅ Tested on development         |
-| Disguised or oversized upload                  | Magic-byte type check, exact size, SHA-256, bucket limits            | ✅ Tested on development         |
-| Document overwritten or deleted                | New version per upload; immutable versions; no client storage access | ✅ Tested on development         |
-| Sensitive data in logs                         | No values in audit entries; safe error mapping                       | Partial; review before real data |
-| Account takeover                               | Strong passwords, confirmation; MFA planned                          | MFA pending                      |
-| Data loss (free tier has no automated backups) | Own scheduled backups + tested restore                               | **Pending**                      |
+| Threat                                         | Mitigation                                                           | Status                              |
+| ---------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------- |
+| User reads another family's data               | Active-membership checks in RLS; composite same-family FKs           | ✅ Tested                           |
+| Admin reads a member's private records         | No admin override; admin and data permissions separate               | ✅ Tested                           |
+| Removed member keeps access                    | Every check requires `status = 'active'`; checked on each query      | ✅ Tested                           |
+| Member escalates their own role                | RPC-only writes; subset rule; no self-change                         | ✅ Tested                           |
+| Admin re-points a person at another login      | `linked_user_id` permanent; invitation check                         | ✅ Tested                           |
+| Manager links own login to a person's records  | Owner access withheld until the record manager confirms              | ✅ Tested                           |
+| Script steals the session                      | `httpOnly` cookies; nonce-based CSP                                  | ✅ Tested                           |
+| Invitation hijack                              | Hashed, single-use, expiring, bound to confirmed email               | ✅ Tested                           |
+| Tampered client sends forged IDs               | RLS `WITH CHECK`, RPC checks, composite FKs                          | ✅ Tested                           |
+| Secret key exposure                            | Not used by apps; never `NEXT_PUBLIC_`/`EXPO_PUBLIC_`; test guard    | ✅ Tested                           |
+| Aggregates bypass RLS                          | `security_invoker` views only; catalogue test                        | ✅ Tested                           |
+| Leaked document URL                            | Private bucket; 60-second URLs issued only after an RLS check        | ✅ Tested on development            |
+| Disguised or oversized upload                  | Magic-byte type check, exact size, SHA-256, bucket limits            | ✅ Tested on development            |
+| Document overwritten or deleted                | New version per upload; immutable versions; no client storage access | ✅ Tested on development            |
+| Sensitive data in logs                         | No values in audit entries; safe error mapping                       | Partial; review before real data    |
+| Account takeover                               | Strong passwords, confirmation; mandatory TOTP                       | Implemented locally; hosted pending |
+| Data loss (free tier has no automated backups) | Own scheduled backups + tested restore                               | **Pending**                         |
 
 ## Required before real data
 
@@ -226,7 +231,8 @@ Limits that remain:
 4. ✅ Document storage on the development project: private bucket, Edge Functions, and
    `npm run test:hosted` (Milestone 3, Phase 2). Production is not created.
 5. ☐ A backup job and a restore rehearsed end to end, documented in `docs/security/`.
-6. ☐ MFA available to all members (Supabase Auth supports TOTP).
+6. ☐ MFA required for every signed-in member. Implemented locally; enable TOTP on the
+   development project and verify with `npm run test:hosted` before treating it as hosted-complete.
 7. ☐ A logging review confirming no sensitive values are written.
 8. ✅ **Linking a login to an existing person needs the record manager's confirmation**
    (found in the Milestone 2 final review). A newly linked login gets no owner access

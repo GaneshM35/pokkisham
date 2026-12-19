@@ -13,6 +13,7 @@ import path from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createTestDatabase } from '../tests/support/harness';
+import { completeTotp } from './mfa';
 import { repoRoot, runRemoteSql, sqlUuid } from './remote-sql';
 
 const enabled = process.env.POKKISHAM_HOSTED_E2E === '1';
@@ -43,6 +44,7 @@ async function signIn(name: Exclude<Name, 'unconfirmed'>): Promise<Client> {
   const client = newClient();
   const { error } = await client.auth.signInWithPassword({ email: users[name].email, password });
   if (error) throw new Error(`Sign-in failed for ${name}: ${error.message}`);
+  await completeTotp(client);
   return client;
 }
 
@@ -530,7 +532,7 @@ describe.skipIf(!enabled)(`hosted Supabase end-to-end (run ${run})`, () => {
       };
       const as = (name: keyof typeof users) =>
         `set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"${users[name].id}","role":"authenticated"}', true);`;
+select set_config('request.jwt.claims', '{"sub":"${users[name].id}","role":"authenticated","aal":"aal2"}', true);`;
       const back = 'set local role postgres;';
       const titles = `select string_agg(title, '|' order by title) from public.sample_records`;
       const tryInsert = (key: string, familyId: string, managedBy: string) => {
@@ -779,7 +781,7 @@ end $do$;`,
       const pension = randomUUID();
       const as = (name: keyof typeof users) =>
         `set local role authenticated;
-select set_config('request.jwt.claims', '{"sub":"${users[name].id}","role":"authenticated"}', true);`;
+select set_config('request.jwt.claims', '{"sub":"${users[name].id}","role":"authenticated","aal":"aal2"}', true);`;
       const titles = (key: string) =>
         `select set_config('e2e.${key}', coalesce((select string_agg(title, '|' order by title) from public.sample_records), ''), true);`;
       const tryConfirm = (key: string) => `do $do$ begin
