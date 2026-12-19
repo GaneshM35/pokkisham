@@ -17,7 +17,8 @@ privacy.
 ```
 apps/
   web/              Next.js 16 web app (App Router, Tailwind CSS v4)
-  mobile/           Expo SDK 58 app (iOS + Android) — sign-in + overview
+  mobile/           Expo SDK 58 app (iOS + Android) — sign-in, tabs for Overview, Family
+                    (read-only), More (upcoming modules) and Settings
 packages/
   shared-types/     Domain types and enumerations
   business-logic/   Decimal-safe money, FX, net worth, allocation, returns, formatting

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   buildFamilyOverview,
@@ -10,22 +10,15 @@ import {
   todayIn,
 } from '@pokkisham/business-logic';
 import { createDemoDataset } from '@pokkisham/demo-data';
-import { APP_MODULES } from '@pokkisham/shared-types';
-import { Card, DemoBanner, LogoHeader, Stat } from '../components';
-import type { MobileFamily } from '../session';
+import { Card, DemoBanner, LogoHeader, Stat, styles } from '../components';
 import { useTheme } from '../theme';
+import { useWorkspace } from '../workspace';
 
 const compact = { compact: true } as const;
 
-export interface Account {
-  email: string;
-  families: MobileFamily[] | null;
-  onSignOut: () => void;
-}
-
-/** `account` is null when Supabase is not configured (sample data only). */
-export function OverviewScreen({ account }: { account: Account | null }) {
+export function OverviewScreen() {
   const { c, chart } = useTheme();
+  const { account } = useWorkspace();
   const { snapshot, data } = useMemo(() => {
     const today = todayIn();
     const snapshot = createDemoDataset(today);
@@ -34,14 +27,13 @@ export function OverviewScreen({ account }: { account: Account | null }) {
 
   const { netWorth, investments, allocation, coverage } = data;
   const gain = !dec(investments.absoluteReturn.amount).isNegative();
-  const upcoming = APP_MODULES.filter((m) => m.milestone > 2);
 
   return (
     <SafeAreaView
       style={{ flex: 1, backgroundColor: c.background }}
       edges={['top', 'left', 'right']}
     >
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 40 }}>
+      <ScrollView contentContainerStyle={styles.screen}>
         <LogoHeader />
 
         <View style={{ marginTop: 8 }}>
@@ -171,55 +163,7 @@ export function OverviewScreen({ account }: { account: Account | null }) {
           </View>
         </Card>
 
-        <Card title="Coming next">
-          <View style={{ gap: 8 }}>
-            {upcoming.map((m) => (
-              <View key={m.id} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Text style={{ color: c.text, fontSize: 13 }}>{m.label}</Text>
-                <Text style={{ color: c.textSubtle, fontSize: 12 }}>Milestone {m.milestone}</Text>
-              </View>
-            ))}
-          </View>
-        </Card>
-
-        {account ? (
-          <Card title="Your account" subtitle={account.email}>
-            <View style={{ gap: 8 }}>
-              {account.families === null ? (
-                <Text style={{ color: c.textMuted, fontSize: 13 }}>Loading families…</Text>
-              ) : account.families.length === 0 ? (
-                <Text style={{ color: c.textMuted, fontSize: 13 }}>
-                  No family workspaces yet. Create one or accept an invitation on the web app.
-                </Text>
-              ) : (
-                account.families.map((f) => (
-                  <View
-                    key={f.familyId}
-                    style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}
-                  >
-                    <Text style={{ color: c.text, fontSize: 13, flex: 1 }}>{f.familyName}</Text>
-                    <Text style={{ color: c.textMuted, fontSize: 12 }}>{f.roleName}</Text>
-                  </View>
-                ))
-              )}
-              <Pressable
-                onPress={account.onSignOut}
-                accessibilityRole="button"
-                style={{
-                  marginTop: 6,
-                  height: 40,
-                  borderRadius: 8,
-                  borderWidth: 1,
-                  borderColor: c.border,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <Text style={{ color: c.text, fontSize: 14, fontWeight: '500' }}>Sign out</Text>
-              </Pressable>
-            </View>
-          </Card>
-        ) : (
+        {!account && (
           <Text style={{ color: c.textSubtle, fontSize: 11, textAlign: 'center', marginTop: 4 }}>
             Supabase is not configured, so sign-in is unavailable. Showing sample data only.
           </Text>

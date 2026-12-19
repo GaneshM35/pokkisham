@@ -1,19 +1,36 @@
+import { useMemo } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { OverviewScreen } from './src/screens/OverviewScreen';
+import { AppNavigation } from './src/navigation';
 import { SignInScreen } from './src/screens/SignInScreen';
 import { useMyFamilies, useSession } from './src/session';
 import { supabase } from './src/supabase';
 import { useTheme } from './src/theme';
+import { WorkspaceProvider, type Workspace } from './src/workspace';
 
 function Root() {
   const { c } = useTheme();
   const session = useSession();
-  const families = useMyFamilies(session?.user.id);
+  const userId = session?.user.id;
+  const email = session?.user.email ?? '';
+  const { families, reload } = useMyFamilies(userId);
 
-  if (!supabase) return <OverviewScreen account={null} />;
-  if (session === undefined) {
+  const account = useMemo<Workspace['account']>(
+    () =>
+      userId
+        ? {
+            userId,
+            email,
+            families,
+            reloadFamilies: reload,
+            signOut: () => void supabase?.auth.signOut(),
+          }
+        : null,
+    [userId, email, families, reload],
+  );
+
+  if (supabase && session === undefined) {
     return (
       <View
         style={{
@@ -27,16 +44,13 @@ function Root() {
       </View>
     );
   }
-  if (!session) return <SignInScreen />;
+  if (supabase && !session) return <SignInScreen />;
 
   return (
-    <OverviewScreen
-      account={{
-        email: session.user.email ?? '',
-        families,
-        onSignOut: () => void supabase?.auth.signOut(),
-      }}
-    />
+    // Keyed by user so a different sign-in never sees the previous user's selection.
+    <WorkspaceProvider key={userId ?? 'sample'} account={account}>
+      <AppNavigation />
+    </WorkspaceProvider>
   );
 }
 
