@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { addPersonSchema, invitationSchema } from '@pokkisham/validation';
+import { addPersonSchema, invitationSchema, invitationUrl } from '@pokkisham/validation';
 import {
   databaseErrorState,
   fieldErrorState,
@@ -49,7 +49,7 @@ export async function createInvitation(
     status: 'success',
     message: 'Invitation created.',
     data: {
-      link: `${siteUrl()}/invite/${row.invite_token}`,
+      link: invitationUrl(siteUrl(), row.invite_token),
       email: parsed.data.email,
       expiresAt: row.invite_expires_at,
     },

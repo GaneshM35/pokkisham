@@ -7,3 +7,4 @@ export * from './insurance';
 export * from './dates';
 export * from './reminders';
 export * from './overview';
+export * from './roles';

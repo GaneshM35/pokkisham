@@ -17,8 +17,8 @@ privacy.
 ```
 apps/
   web/              Next.js 16 web app (App Router, Tailwind CSS v4)
-  mobile/           Expo SDK 58 app (iOS + Android) — sign-in, tabs for Overview, Family
-                    (read-only), More (upcoming modules) and Settings
+  mobile/           Expo SDK 58 app (iOS + Android) — sign-in, tabs for Overview, Family,
+                    More (upcoming modules) and Settings, matching the web pages
 packages/
   shared-types/     Domain types and enumerations
   business-logic/   Decimal-safe money, FX, net worth, allocation, returns, formatting
@@ -93,7 +93,9 @@ Everything below uses free-tier Supabase. Nothing is purchased.
    ```
 
    Fill in the project URL and the **publishable** key (Project Settings → API Keys). Set
-   `SITE_URL` if the web app is not on `http://localhost:3000`. Never put the secret key in
+   `SITE_URL` if the web app is not on `http://localhost:3000`. In `apps/mobile/.env`, set
+   `EXPO_PUBLIC_SITE_URL` to the same web address, because invitation links and password
+   reset emails created on the phone open the web app. Never put the secret key in
    any `NEXT_PUBLIC_*` or `EXPO_PUBLIC_*` variable. All variables are catalogued in
    [`.env.example`](.env.example). A root `.env` file is **not** read by either app.
 

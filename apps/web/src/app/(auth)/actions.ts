@@ -3,6 +3,7 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import {
+  authConfirmUrl,
   newPasswordFormSchema,
   passwordResetRequestSchema,
   safeRedirectPath,
@@ -15,7 +16,7 @@ import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { ACTIVE_FAMILY_COOKIE, getCurrentUser } from '@/lib/workspace';
 
 function confirmUrl(next: string) {
-  return `${siteUrl()}/auth/confirm?next=${encodeURIComponent(next)}`;
+  return authConfirmUrl(siteUrl(), next);
 }
 
 export async function signIn(_prev: ActionState, formData: FormData): Promise<ActionState> {

@@ -1,4 +1,8 @@
-import { readSupabaseConfig, type PublicSupabaseConfig } from '@pokkisham/validation';
+import {
+  normaliseSiteUrl,
+  readSupabaseConfig,
+  type PublicSupabaseConfig,
+} from '@pokkisham/validation';
 
 /**
  * Public Supabase settings. NEXT_PUBLIC_* values must be referenced literally
@@ -28,5 +32,5 @@ export function requireSupabaseConfig(): PublicSupabaseConfig {
  * under Supabase → Authentication → URL Configuration → Redirect URLs.
  */
 export function siteUrl(): string {
-  return (process.env.SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '');
+  return normaliseSiteUrl(process.env.SITE_URL);
 }

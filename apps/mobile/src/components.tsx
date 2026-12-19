@@ -23,13 +23,15 @@ export function Badge({
   tone = 'neutral',
 }: {
   label: string;
-  tone?: 'neutral' | 'primary' | 'warning';
+  tone?: 'neutral' | 'primary' | 'warning' | 'accent' | 'negative';
 }) {
   const { c } = useTheme();
   const palette = {
     neutral: { bg: c.surfaceMuted, fg: c.textMuted },
     primary: { bg: c.primarySoft, fg: c.primary },
     warning: { bg: c.warningSoft, fg: c.warning },
+    accent: { bg: c.accentSoft, fg: c.accent },
+    negative: { bg: c.negative + '1f', fg: c.negative },
   }[tone];
   return (
     <View style={[styles.pill, { backgroundColor: palette.bg }]}>
@@ -38,11 +40,16 @@ export function Badge({
   );
 }
 
-export function Avatar({ name }: { name: string }) {
+export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
   const { c } = useTheme();
   return (
-    <View style={[styles.avatar, { backgroundColor: c.primarySoft }]}>
-      <Text style={{ color: c.primary, fontSize: 14, fontWeight: '600' }}>
+    <View
+      style={[
+        styles.avatar,
+        { width: size, height: size, borderRadius: size / 2, backgroundColor: c.primarySoft },
+      ]}
+    >
+      <Text style={{ color: c.primary, fontSize: Math.round(size * 0.39), fontWeight: '600' }}>
         {name.trim().charAt(0).toUpperCase() || '?'}
       </Text>
     </View>
@@ -92,15 +99,6 @@ export function FamilySwitcher({
         );
       })}
     </ScrollView>
-  );
-}
-
-export function WebOnlyNote({ children }: { children: ReactNode }) {
-  const { c } = useTheme();
-  return (
-    <View style={[styles.banner, { borderColor: c.border, backgroundColor: c.surfaceMuted }]}>
-      <Text style={{ color: c.textMuted, fontSize: 13, lineHeight: 19 }}>{children}</Text>
-    </View>
   );
 }
 
@@ -154,20 +152,44 @@ export function DemoBanner({ notice }: { notice: string }) {
 export function Card({
   title,
   subtitle,
+  action,
+  footer,
   children,
 }: {
   title?: string;
   subtitle?: string;
-  children: ReactNode;
+  action?: ReactNode;
+  footer?: ReactNode;
+  children?: ReactNode;
 }) {
   const { c } = useTheme();
   return (
     <View style={[styles.card, { backgroundColor: c.surface, borderColor: c.border }]}>
-      {title && <Text style={[styles.cardTitle, { color: c.text }]}>{title}</Text>}
-      {subtitle && (
-        <Text style={{ color: c.textMuted, fontSize: 12, marginTop: 2 }}>{subtitle}</Text>
+      {(title || action) && (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            {title && <Text style={[styles.cardTitle, { color: c.text }]}>{title}</Text>}
+            {subtitle && (
+              <Text style={{ color: c.textMuted, fontSize: 12, marginTop: 2 }}>{subtitle}</Text>
+            )}
+          </View>
+          {action}
+        </View>
       )}
-      <View style={title ? { marginTop: 14 } : undefined}>{children}</View>
+      {children != null && (
+        <View style={title || action ? { marginTop: 14 } : undefined}>{children}</View>
+      )}
+      {footer != null && (
+        <View
+          style={{ marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: c.border }}
+        >
+          {typeof footer === 'string' ? (
+            <Text style={{ color: c.textMuted, fontSize: 12, lineHeight: 17 }}>{footer}</Text>
+          ) : (
+            footer
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -177,16 +199,24 @@ export function Stat({
   value,
   footnote,
   tone,
+  emphasis = false,
 }: {
   label: string;
   value: string;
   footnote: string;
   tone?: 'positive' | 'negative';
+  emphasis?: boolean;
 }) {
   const { c } = useTheme();
   const color = tone === 'positive' ? c.positive : tone === 'negative' ? c.negative : c.text;
   return (
-    <View style={[styles.card, styles.stat, { backgroundColor: c.surface, borderColor: c.border }]}>
+    <View
+      style={[
+        styles.card,
+        styles.stat,
+        { backgroundColor: c.surface, borderColor: emphasis ? c.primary + '40' : c.border },
+      ]}
+    >
       <Text style={[styles.statLabel, { color: c.textMuted }]}>{label}</Text>
       <Text style={[styles.statValue, { color }]}>{value}</Text>
       <Text style={{ color: c.textMuted, fontSize: 12 }}>{footnote}</Text>
