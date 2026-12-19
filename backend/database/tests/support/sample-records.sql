@@ -75,7 +75,8 @@ revoke all on public.sample_record_totals from anon, authenticated;
 grant select on public.sample_record_totals to authenticated;
 
 -- Every record table registers its manager and owner lookups, so the manager
--- can confirm owner access for a newly linked login.
+-- can confirm owner access for a newly linked login. Replacing the functions
+-- here must keep every branch from the migrations (the registry test checks).
 create or replace function private.record_owner_ids(p_record_type text, p_record_id uuid)
 returns uuid[]
 language plpgsql
@@ -84,6 +85,10 @@ security definer
 set search_path = ''
 as $$
 begin
+  if p_record_type = 'document' then
+    return (select coalesce(array_agg(member_id), '{}') from public.document_owners
+            where document_id = p_record_id and ended_at is null);
+  end if;
   if p_record_type = 'sample_record' then
     return (select coalesce(array_agg(member_id), '{}') from public.sample_record_owners
             where record_id = p_record_id);
@@ -100,9 +105,36 @@ security definer
 set search_path = ''
 as $$
 begin
+  if p_record_type = 'document' then
+    return (select managed_by_member_id from public.documents where id = p_record_id);
+  end if;
   if p_record_type = 'sample_record' then
     return (select managed_by_member_id from public.sample_records where id = p_record_id);
   end if;
   return null;
+end;
+$$;
+
+-- Grant and revoke look up family, privacy and archive state here.
+create or replace function private.record_access_state(p_record_type text, p_record_id uuid)
+returns table (family_id uuid, privacy text, archived boolean)
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if p_record_type = 'document' then
+    return query
+      select d.family_id, d.privacy, d.archived_at is not null
+      from public.documents d
+      where d.id = p_record_id;
+  end if;
+  if p_record_type = 'sample_record' then
+    return query
+      select r.family_id, r.privacy, false
+      from public.sample_records r
+      where r.id = p_record_id;
+  end if;
 end;
 $$;

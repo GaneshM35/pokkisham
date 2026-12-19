@@ -37,3 +37,23 @@ export function readSupabaseConfig(raw: {
   ];
   return { status: 'invalid', invalid };
 }
+
+export const APP_ENVIRONMENTS = ['development', 'preview', 'production'] as const;
+export type AppEnvironment = (typeof APP_ENVIRONMENTS)[number];
+
+/**
+ * Which deployment this build belongs to. Anything other than an exact
+ * "production" counts as non-production, so a missing or mistyped value
+ * shows the synthetic-data warning instead of hiding it.
+ */
+export function readAppEnvironment(raw: string | undefined): AppEnvironment {
+  const value = raw?.trim().toLowerCase();
+  return value === 'production' || value === 'preview' ? value : 'development';
+}
+
+/** Warning shown on every non-production screen; null in production. */
+export function environmentNotice(env: AppEnvironment): string | null {
+  if (env === 'production') return null;
+  const name = env === 'preview' ? 'Preview' : 'Development';
+  return `${name} environment — use synthetic data only, never real family records.`;
+}

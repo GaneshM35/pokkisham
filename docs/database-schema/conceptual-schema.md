@@ -3,8 +3,9 @@
 Status:
 
 - **Identity and family tables: implemented** in Milestone 2, with RLS and tests.
-- **Financial, insurance, document and system tables: design only.** They arrive in
-  later milestones.
+- **Documents: implemented** in Milestone 3, including steward-only sharing.
+- **Financial, insurance and system tables: design only.** They arrive in later
+  milestones. Share-percentage totals wait for those tables.
 
 Conventions are in [`backend/database/README.md`](../../backend/database/README.md). Access
 rules are in [identity and access](../architecture/identity-and-access.md).
@@ -48,6 +49,24 @@ authenticated user ID is **never** used as the owner of an asset.
 | `record_access_grants`       | `record_type`, `record_id`, `grantee_member_id`, `access_level` view/edit, `revoked_*`. Composite FK keeps the grantee in the same family.                                                                                                                                                           |
 | `audit_logs`                 | `family_id`, `actor_user_id`, `action`, `target_type`, `target_id`, small `metadata`. Append-only; no FKs so history survives account deletion.                                                                                                                                                      |
 
+## Implemented tables (Milestone 3 · documents)
+
+Migrations `20261220090000_document_storage.sql`,
+`20261220100000_document_upload_completion.sql`,
+`20261220110000_login_deletion_memberships.sql` and
+`20261220120000_record_authorization.sql`. Document storage was verified on the
+development project. The authorization migration is local until it is pushed there.
+
+| Table               | Key columns / constraints                                                                                                                                                                                                                                                                          |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `documents`         | `family_id`, `title`, `category`, `privacy` (default `private`), `managed_by_member_id`, `current_version_id` (must be an available version of this document), `archived_at/by`. Never deleted.                                                                                                    |
+| `document_owners`   | `id`, `(document_id, family_id, member_id)`, `ended_at`. Legal owners, separate from the manager. One active row per person. Removing an owner sets `ended_at` and keeps the row. Composite FKs keep owners in the document's family. Rows are never deleted. Documents have no share percentages. |
+| `document_versions` | `version_number` (per document), `status` pending/available/rejected, server-built `object_path` (not client-readable), declared and verified `mime_type` / `size_bytes`, `sha256`, `original_filename`, `version_label`, `effective_from/to`, `make_current`, uploader. Immutable once finished.  |
+
+A renewal (for example, next year's insurance policy) is a new version with its own label
+and effective dates; the previous version stays available as history. Linking documents
+to a policy or asset (`document_relationships`) comes with those record tables.
+
 ### Integrity rules worth knowing
 
 - **Same-family references.** Every reference from a family row to a person is a
@@ -68,21 +87,44 @@ Every record table must:
 2. Have `privacy` (`private | shared | family | admin_only`) and
    `managed_by_member_id` with a composite family FK.
 3. Keep legal owners in `<record>_owners (record_id, family_id, member_id, share_percent)`
-   with composite FKs to the record and to the person. Shares must total 100, which is
-   checked in validation and, in Milestone 3, by a deferred constraint trigger.
+   with composite FKs to the record and to the person. Joint-ownership shares are a
+   financial-record rule: each share is greater than 0 and at most 100, and the active
+   shares of one record must total exactly 100. That constraint is deferred until the
+   asset, liability and similar tables exist. Documents have owners without shares.
+   Removing an owner ends the row (`ended_at`) and never deletes it.
 4. Enable RLS with policies that call `private.can_view_record`, `can_edit_record` and
    `can_create_record`, passing the owner IDs from a `security definer` helper.
 5. Expose aggregates only through `security_invoker` views.
 6. Add a trigger so a `record_access_grants` row for this `record_type` can only
    reference a record in the same family.
 7. Add a branch to both `private.record_manager_id` (the record's
-   `managed_by_member_id`) and `private.record_owner_ids` (its legal owners), so newly
-   linked owners can be confirmed. A catalogue test fails if a record or owner table is
-   missing from either.
+   `managed_by_member_id`) and `private.record_owner_ids` (its current legal owners), so
+   newly linked owners can be confirmed. A catalogue test fails if a record or owner table
+   is missing from either.
+8. Add a branch to `private.record_access_state` so `grant_record_access` and
+   `revoke_record_access` can see the record's family, privacy and archive flag.
+9. Share only through those two audited RPCs. A steward is the manager, or a confirmed
+   legal owner. Editors, including people with an edit grant, cannot grant access, and
+   nobody can grant access to themselves. Family Admin status is not enough.
 
 The test fixture
 [`sample-records.sql`](../../backend/database/tests/support/sample-records.sql) is the
-reference implementation of items 1–5 and 7.
+reference implementation of items 1–8.
+
+### Joint ownership (design now, share totals later)
+
+Financial owner tables will store `share_percent`. The rules, once those tables exist:
+
+- each active share is greater than 0 and at most 100;
+- the active shares of one record total exactly 100, enforced by a deferred constraint
+  trigger so a multi-row change can be applied in one transaction;
+- ending an owner keeps the historical share on the ended row and requires the remaining
+  active shares to total 100 again;
+- tests must reject a missing share, a share of 0, a total other than 100, and a share
+  that would let an editor rewrite ownership.
+
+Those constraints are not applied yet. Document owners have no `share_percent`, and no
+financial record tables exist in this phase.
 
 ## Entity map (target)
 
@@ -140,8 +182,6 @@ erDiagram
   Policies are deliberately separate from `assets` so cover can never leak into net
   worth.
 
-- **Documents:**
-  - `documents` (metadata plus a private storage path, never a public URL)
-  - `document_categories`, `document_tags`, `document_relationships`,
-    `document_versions`
+- **Documents:** `documents`, `document_owners` and `document_versions` are implemented
+  (above). Still planned: `document_tags`, `document_relationships`.
 - **System:** `reminders`, `notifications`, `import_batches`, `import_files`.

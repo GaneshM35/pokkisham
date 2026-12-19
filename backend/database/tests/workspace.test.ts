@@ -564,6 +564,27 @@ describe('revoking access', () => {
     ).rejects.toThrow('Not allowed');
   });
 
+  it('lets the login that revoked a member be deleted, and keeps the revocation', async () => {
+    const admin = await db.createUser();
+    const familyId = await createFamily(db, admin);
+    const { membershipId } = await addUserToFamily(db, admin, familyId, memberRole, 'Bala');
+    await db.as(admin, (s) => s.rpc('revoke_membership', { p_membership_id: membershipId }));
+
+    await db.root.query(`delete from auth.users where id = $1`, [admin.id]);
+
+    const [row] = await db.root.query<{
+      status: string;
+      revoked_by_user_id: string | null;
+    }>(`select status, revoked_by_user_id from family_memberships where id = $1`, [membershipId]);
+    expect(row).toEqual({ status: 'revoked', revoked_by_user_id: null });
+
+    await expect(
+      db.root.query(`update family_memberships set status = 'active' where id = $1`, [
+        membershipId,
+      ]),
+    ).rejects.toThrow(/cannot be changed/);
+  });
+
   it('reconnects a rejoining user to the same person record', async () => {
     const a = await db.createUser();
     const familyId = await createFamily(db, a);

@@ -1,7 +1,9 @@
 /**
- * Runs SQL against the linked hosted project through the Supabase CLI
- * (`supabase db query --remote`), which authenticates with the developer's
- * CLI login. No database password or secret API key is involved.
+ * Runs SQL against the development project through the Supabase CLI
+ * (`supabase db query --remote=<ref>`), which authenticates with the
+ * developer's CLI login. No database password or secret API key is involved.
+ * The ref comes from vitest.hosted.config.mts, which has already checked it is
+ * the development target; the CLI's linked project is never used.
  */
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -11,6 +13,16 @@ import path from 'node:path';
 export const repoRoot = path.resolve(import.meta.dirname, '../../..');
 
 export function runRemoteSql<T = Record<string, unknown>>(sql: string): T[] {
+  return runRemoteSqlOnce(sql, 0);
+}
+
+function runRemoteSqlOnce<T = Record<string, unknown>>(sql: string, attempt: number): T[] {
+  const projectRef = process.env.HOSTED_PROJECT_REF ?? '';
+  if (!/^[a-z0-9]{20}$/.test(projectRef)) {
+    throw new Error(
+      'No verified development project ref. Run hosted tests with npm run test:hosted.',
+    );
+  }
   // Test passwords appear in setup SQL, so it goes through a private temp file
   // instead of the process list.
   const dir = mkdtempSync(path.join(tmpdir(), 'pokkisham-e2e-'));
@@ -25,7 +37,7 @@ export function runRemoteSql<T = Record<string, unknown>>(sql: string): T[] {
         'query',
         '--workdir',
         'backend',
-        '--remote',
+        `--remote=${projectRef}`,
         '--yes',
         '--output-format',
         'json',
@@ -43,7 +55,13 @@ export function runRemoteSql<T = Record<string, unknown>>(sql: string): T[] {
     );
     const stdout = result.stdout ?? '';
     if (result.status !== 0) {
-      throw new Error(`Remote SQL failed:\n${result.stderr}\n${stdout}`.trim());
+      const detail = `${result.stderr}\n${stdout}`;
+      // The management API sometimes drops one request. A retry is safe only
+      // when the script rolls itself back, which the sample-record check does.
+      if (attempt === 0 && /Transport error/.test(detail) && /^\s*begin;/i.test(sql)) {
+        return runRemoteSqlOnce(sql, 1);
+      }
+      throw new Error(`Remote SQL failed:\n${detail}`.trim());
     }
     const start = stdout.search(/[[{]/);
     if (start === -1) return [];

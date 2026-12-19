@@ -1,14 +1,12 @@
 # Security model
 
-> **Current status (Milestone 2): authentication and workspace authorization are
-> implemented and tested, but the application is not ready for real financial data.**
-> Before real data is entered, the remaining items under
-> [_Required before real data_](#required-before-real-data) must be done: backups and a
-> tested restore, MFA, and storage policies. The Milestone 2 migrations are applied to the
-> hosted development project and verified there. The follow-up migration
-> `20261219090000_owner_link_confirmation.sql` still has to be pushed and re-verified with
-> `npm run test:hosted`. There are no financial
-> records or documents yet; the dashboard still shows fictional sample data.
+> **Current status (Milestone 3, Phase 3): record authorization is implemented locally.
+> Document storage was verified on the development project (35/35). The application is not
+> ready for real financial data or real documents.** Hosted Phase 3 checks run only after
+> `20261220120000_record_authorization.sql` is pushed to development. Before real data is
+> entered, the remaining items under
+> [_Required before real data_](#required-before-real-data) must be done, including backups,
+> a tested restore and MFA. The dashboard still shows fictional sample data.
 
 ## What exists now
 
@@ -62,7 +60,20 @@
 - Only **public** Supabase values (URL, publishable key) are used by app code. The secret
   key isn't used anywhere, and a test fails if app or package source mentions it.
 - `.env*` files are gitignored except `*.env.example`. Environment validation never
-  echoes values.
+  echoes values. Tests also fail if an example env file contains a value, or if any
+  `NEXT_PUBLIC_*` / `EXPO_PUBLIC_*` name looks like a secret.
+
+**Environments** ([details](../operations/environments.md))
+
+- Development and production are separate Supabase projects. The existing project is
+  development until a production project is approved and created.
+- Hosted database commands take an explicit `--target` and pass that project's ref to the
+  CLI; the CLI's linked project is never used. Production pushes need the project ref
+  typed in. Development and production configured to the same project is refused.
+- Hosted tests (which create and delete users) refuse to run unless both the SQL target
+  and the app URL are the development project.
+- Every non-production build shows a "synthetic data only" banner. A missing or mistyped
+  `*_APP_ENV` counts as development, so the warning fails safe.
 - Database errors are mapped to safe messages: only messages raised deliberately reach
   the browser. Audit entries contain no names, emails or amounts.
 - Content-Security-Policy with a per-request nonce and `strict-dynamic`
@@ -124,25 +135,85 @@ Last run, 19 Dec 2026, before the owner-link migration: all 19 checks passed, in
 schema fingerprint showing the hosted database matched the repository migrations exactly.
 Until the new migration is pushed, the fingerprint and the owner-link check will fail.
 
+## Documents and storage
+
+Migrations `20261220090000_document_storage.sql`,
+`20261220100000_document_upload_completion.sql` and
+`20261220110000_login_deletion_memberships.sql`, plus the `document-url` and
+`document-upload` Edge Functions. Verified on the development project by
+`npm run test:hosted` (35/35). Not deployed to production.
+
+- **Documents are records.** Each one has a privacy level, a managing member and legal
+  owners, checked by the same `can_view_record` / `can_edit_record` rules. A Family Admin
+  gets nothing from being an admin; only `admin_only` (the owner's choice) shows them a
+  document.
+- **Version history.** Every upload is a new, numbered version: a renewal never overwrites
+  the old policy. Finished versions, documents and owner rows can't be changed or deleted,
+  even by the security-definer functions (triggers). A document points at its current
+  version; switching it is audited. Archiving hides a document from everyone but its
+  steward and keeps every file.
+- **Stewards.** Only the manager, or a legal owner whose current login has been confirmed,
+  can change privacy, archive, owners, the manager, or sharing. Editing (title, new
+  versions) follows the usual edit rules. An edit grant does not let someone share the
+  record, including with themselves.
+- **Private bucket, no client storage access.** The `documents` bucket is private (20 MB;
+  PDF, JPEG, PNG, HEIC). `storage.objects` has no policies, so apps can't list, read,
+  write, overwrite or delete any object directly, and can't mint their own signed URLs.
+- **Downloads** (`document-url`): the database authorizes the caller with their own session
+  and writes `document.downloaded`; only then does the function sign a URL that expires
+  after **60 seconds**. Removing access stops new links at once. A link already issued
+  stays usable until it expires, for at most 60 seconds. That limit is inherent to signed
+  URLs; revocation cannot recall a URL that was already handed out.
+- **Uploads** (`document-upload`): the database reserves the version and a server-built path
+  (`<family>/<document>/<version>`, no file names). The client uploads once with a
+  non-overwriting token. The function reads the stored bytes and checks the real type
+  (magic bytes, not the name or header), the exact declared size, and a SHA-256 checksum.
+  The service-role-only `complete_document_version` then re-checks, as that user, that they
+  still have edit access. Anything that fails is deleted and recorded as rejected.
+- **Paths are never authorization.** Every decision starts from version IDs and RLS; a known
+  path gives nothing.
+- **Audit entries** carry IDs, version numbers, privacy levels and rejection reasons only —
+  never titles, categories, file names, labels or contents.
+- **Sharing grants** are created and revoked only by `grant_record_access` and
+  `revoke_record_access`. Both require a steward, refuse a grant to the caller, and write
+  an audit entry with member ids and the access level only. A trigger still requires the
+  grant to point at a registered record in the same family. Revoking a grant hides the
+  record on the next query. Managers and confirmed owners can read the grants on their
+  records. Clients cannot insert, update or delete grant rows.
+- **Ownership history.** Changing document owners ends the previous row (`ended_at`) and
+  never deletes it. Ended owners lose steward powers. Existing versions are left unchanged.
+
+Limits that remain:
+
+- If a signed upload token is used after its version expired or was rejected, the file is
+  stored but can never be downloaded. A cleanup job for such orphans is still to come.
+- No per-family storage quota or rate limit yet; uploads are capped at three in progress
+  per document.
+- Admins with `view_audit_log` can see that a document was opened (IDs only). Phase 6
+  reviews whether private-record events should be hidden from admins.
+- Files are encrypted at rest by Supabase, not end-to-end.
+
 ## Threat model (summary)
 
-| Threat                                         | Mitigation                                                        | Status                           |
-| ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------------- |
-| User reads another family's data               | Active-membership checks in RLS; composite same-family FKs        | ✅ Tested                        |
-| Admin reads a member's private records         | No admin override; admin and data permissions separate            | ✅ Tested                        |
-| Removed member keeps access                    | Every check requires `status = 'active'`; checked on each query   | ✅ Tested                        |
-| Member escalates their own role                | RPC-only writes; subset rule; no self-change                      | ✅ Tested                        |
-| Admin re-points a person at another login      | `linked_user_id` permanent; invitation check                      | ✅ Tested                        |
-| Manager links own login to a person's records  | Owner access withheld until the record manager confirms           | ✅ Tested                        |
-| Script steals the session                      | `httpOnly` cookies; nonce-based CSP                               | ✅ Tested                        |
-| Invitation hijack                              | Hashed, single-use, expiring, bound to confirmed email            | ✅ Tested                        |
-| Tampered client sends forged IDs               | RLS `WITH CHECK`, RPC checks, composite FKs                       | ✅ Tested                        |
-| Secret key exposure                            | Not used by apps; never `NEXT_PUBLIC_`/`EXPO_PUBLIC_`; test guard | ✅ Tested                        |
-| Aggregates bypass RLS                          | `security_invoker` views only; catalogue test                     | ✅ Tested                        |
-| Leaked document URL                            | Private buckets + short-lived signed URLs                         | Milestone 6                      |
-| Sensitive data in logs                         | No values in audit entries; safe error mapping                    | Partial; review before real data |
-| Account takeover                               | Strong passwords, confirmation; MFA planned                       | MFA pending                      |
-| Data loss (free tier has no automated backups) | Own scheduled backups + tested restore                            | **Pending**                      |
+| Threat                                         | Mitigation                                                           | Status                           |
+| ---------------------------------------------- | -------------------------------------------------------------------- | -------------------------------- |
+| User reads another family's data               | Active-membership checks in RLS; composite same-family FKs           | ✅ Tested                        |
+| Admin reads a member's private records         | No admin override; admin and data permissions separate               | ✅ Tested                        |
+| Removed member keeps access                    | Every check requires `status = 'active'`; checked on each query      | ✅ Tested                        |
+| Member escalates their own role                | RPC-only writes; subset rule; no self-change                         | ✅ Tested                        |
+| Admin re-points a person at another login      | `linked_user_id` permanent; invitation check                         | ✅ Tested                        |
+| Manager links own login to a person's records  | Owner access withheld until the record manager confirms              | ✅ Tested                        |
+| Script steals the session                      | `httpOnly` cookies; nonce-based CSP                                  | ✅ Tested                        |
+| Invitation hijack                              | Hashed, single-use, expiring, bound to confirmed email               | ✅ Tested                        |
+| Tampered client sends forged IDs               | RLS `WITH CHECK`, RPC checks, composite FKs                          | ✅ Tested                        |
+| Secret key exposure                            | Not used by apps; never `NEXT_PUBLIC_`/`EXPO_PUBLIC_`; test guard    | ✅ Tested                        |
+| Aggregates bypass RLS                          | `security_invoker` views only; catalogue test                        | ✅ Tested                        |
+| Leaked document URL                            | Private bucket; 60-second URLs issued only after an RLS check        | ✅ Tested on development         |
+| Disguised or oversized upload                  | Magic-byte type check, exact size, SHA-256, bucket limits            | ✅ Tested on development         |
+| Document overwritten or deleted                | New version per upload; immutable versions; no client storage access | ✅ Tested on development         |
+| Sensitive data in logs                         | No values in audit entries; safe error mapping                       | Partial; review before real data |
+| Account takeover                               | Strong passwords, confirmation; MFA planned                          | MFA pending                      |
+| Data loss (free tier has no automated backups) | Own scheduled backups + tested restore                               | **Pending**                      |
 
 ## Required before real data
 
@@ -152,7 +223,8 @@ Until the new migration is pushed, the fingerprint and the owner-link check will
 3. ✅ Hosted Auth: email confirmation on; minimum password length 10 with letters and digits
    (verified by `npm run test:hosted`). Set the Site URL and redirect URLs before inviting
    real users.
-4. ☐ Storage policies and tests (Milestone 6), before any document upload.
+4. ✅ Document storage on the development project: private bucket, Edge Functions, and
+   `npm run test:hosted` (Milestone 3, Phase 2). Production is not created.
 5. ☐ A backup job and a restore rehearsed end to end, documented in `docs/security/`.
 6. ☐ MFA available to all members (Supabase Auth supports TOTP).
 7. ☐ A logging review confirming no sensitive values are written.
@@ -162,9 +234,10 @@ Until the new migration is pushed, the fingerprint and the owner-link check will
    table must add its branch to `private.record_manager_id` and `private.record_owner_ids`
    (enforced by a catalogue test).
 9. ☐ **Record tables (Milestone 3+): only a record’s owners or its manager may change
-   its privacy level, owners or manager.** Otherwise someone with edit access to a shared or
-   family-wide record could widen who sees it. Joint ownership shares must also total at
-   most 100%.
+   its privacy level, owners, manager or sharing.** Documents follow this through steward-only
+   RPCs, and grant/revoke is audited. Joint-ownership share totals are designed and deferred
+   until the financial record tables exist. Each later record table must repeat the steward
+   rule and register with the catalogue checks.
 10. ✅ **Web hardening:** `httpOnly` session cookies, the unused browser client removed, and
     a nonce-based Content-Security-Policy (checked in a production build: pages hydrate
     and sign-in works with no violations).

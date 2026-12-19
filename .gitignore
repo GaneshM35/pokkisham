@@ -41,3 +41,6 @@ coverage/
 .DS_Store
 *.log
 npm-debug.log*
+
+# Supabase project refs per environment (see backend/supabase/targets.example.json)
+backend/supabase/targets.local.json

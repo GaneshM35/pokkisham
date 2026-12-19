@@ -30,6 +30,20 @@ interface Rel<
 export type MembershipStatus = 'active' | 'revoked';
 export type RoleKind = 'admin' | 'member' | 'viewer' | 'custom';
 export type PermissionCategory = 'data' | 'administration';
+export type RecordPrivacy = 'private' | 'shared' | 'family' | 'admin_only';
+export type DocumentCategory =
+  | 'identity'
+  | 'insurance'
+  | 'property'
+  | 'investment'
+  | 'banking'
+  | 'tax'
+  | 'medical'
+  | 'legal'
+  | 'other';
+export type DocumentMimeType =
+  'application/pdf' | 'image/jpeg' | 'image/png' | 'image/heic' | 'image/heif';
+export type DocumentVersionStatus = 'pending' | 'available' | 'rejected';
 
 export interface Database {
   public: {
@@ -71,6 +85,79 @@ export interface Database {
         Insert: NoWrites;
         Update: NoWrites;
         Relationships: [Rel<'family_members_family_id_fkey', ['family_id'], 'families', ['id']>];
+      };
+      documents: {
+        Row: {
+          id: string;
+          family_id: string;
+          title: string;
+          category: DocumentCategory;
+          privacy: RecordPrivacy;
+          managed_by_member_id: string;
+          current_version_id: string | null;
+          created_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+          /** Archived documents are visible only to their manager and confirmed owners. */
+          archived_at: string | null;
+          archived_by_user_id: string | null;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [Rel<'documents_family_id_fkey', ['family_id'], 'families', ['id']>];
+      };
+      document_owners: {
+        Row: {
+          id: string;
+          document_id: string;
+          family_id: string;
+          member_id: string;
+          created_at: string;
+          /** Clients only see current owners. Ended rows stay in the table as history. */
+          ended_at: string | null;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [
+          Rel<
+            'document_owners_document_id_family_id_fkey',
+            ['document_id', 'family_id'],
+            'documents',
+            ['id', 'family_id']
+          >,
+        ];
+      };
+      document_versions: {
+        /** Clients never see object paths or upload deadlines. */
+        Row: {
+          id: string;
+          document_id: string;
+          family_id: string;
+          version_number: number;
+          status: DocumentVersionStatus;
+          mime_type: DocumentMimeType | null;
+          size_bytes: number | null;
+          sha256: string | null;
+          original_filename: string | null;
+          version_label: string | null;
+          effective_from: string | null;
+          effective_to: string | null;
+          make_current: boolean;
+          rejection_reason: string | null;
+          uploaded_by_user_id: string | null;
+          created_at: string;
+          completed_at: string | null;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [
+          Rel<
+            'document_versions_document_id_family_id_fkey',
+            ['document_id', 'family_id'],
+            'documents',
+            ['id', 'family_id']
+          >,
+        ];
       };
       owner_access_confirmations: {
         Row: {
@@ -249,6 +336,48 @@ export interface Database {
         Args: { p_record_type: string; p_record_id: string; p_member_id: string };
         Returns: undefined;
       };
+      create_document: {
+        Args: {
+          p_family_id: string;
+          p_title: string;
+          p_category: DocumentCategory;
+          p_privacy?: RecordPrivacy;
+          p_owner_member_ids?: string[] | null;
+        };
+        Returns: string;
+      };
+      update_document: {
+        Args: { p_document_id: string; p_title: string; p_category: DocumentCategory };
+        Returns: undefined;
+      };
+      set_document_privacy: {
+        Args: { p_document_id: string; p_privacy: RecordPrivacy };
+        Returns: undefined;
+      };
+      set_current_document_version: {
+        Args: { p_document_id: string; p_version_id: string };
+        Returns: undefined;
+      };
+      archive_document: { Args: { p_document_id: string }; Returns: undefined };
+      grant_record_access: {
+        Args: {
+          p_record_type: string;
+          p_record_id: string;
+          p_grantee_member_id: string;
+          p_access_level?: 'view' | 'edit';
+        };
+        Returns: string;
+      };
+      revoke_record_access: { Args: { p_grant_id: string }; Returns: undefined };
+      set_document_owners: {
+        Args: { p_document_id: string; p_owner_member_ids: string[] };
+        Returns: undefined;
+      };
+      set_document_manager: {
+        Args: { p_document_id: string; p_member_id: string };
+        Returns: undefined;
+      };
+      /** Uploads and downloads go through the document-upload / document-url Edge Functions. */
       get_invitation: {
         Args: { p_token: string };
         Returns: {

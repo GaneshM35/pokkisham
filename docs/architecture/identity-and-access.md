@@ -143,9 +143,11 @@ Clients query Postgres **as the signed-in user**, so RLS filters every path the 
   in views declared `security_invoker = true`. A catalogue test fails if any view in
   `public` is not `security_invoker`. Tests show a sum over records excludes others'
   private amounts.
-- **Storage** (Milestone 6): the policies on private buckets will call the same
-  `can_view_record` against the `documents` row, and links will be short-lived signed URLs
-  issued after an RLS-checked lookup. No storage bucket exists yet.
+- **Storage.** Documents are records with the same privacy rules. The private `documents`
+  bucket has no client policies at all; the `document-url` Edge Function asks the
+  database, as the user, whether they may view that version, then signs a 60-second URL.
+  Uploads are verified by `document-upload` before a version becomes available. Details in
+  the [security model](../security/security-model.md#documents-and-storage).
 
 ## Invitations
 
@@ -175,7 +177,12 @@ their own entries.
 Logged now: `family.created`, `family.updated`, `member.added`, `member.updated`,
 `invitation.created`, `invitation.revoked`, `membership.joined`,
 `membership.role_changed`, `membership.revoked`, `membership.left`, `role.created`,
-`role.updated`, `owner_access.confirmed`.
+`role.updated`, `owner_access.confirmed`, `document.created`, `document.updated`,
+`document.privacy_changed`, `document.version_added`, `document.version_rejected`,
+`document.current_version_changed`, `document.downloaded`, `document.archived`,
+`document.owners_changed`, `document.manager_changed`, `record_access.granted`,
+`record_access.revoked`. Grant and revoke metadata holds member ids and the access level
+only.
 
 Sensitive **reads** can't be captured by Postgres triggers. Record exports (Milestone 8)
 and document views and downloads (Milestone 6) will each write an audit entry from the
@@ -191,19 +198,21 @@ Clients have `SELECT` only, plus updating their own display name. Every other ch
 3. Enforces the invariants above.
 4. Writes the audit entry in the same transaction.
 
-| RPC                                         | Needs                                           |
-| ------------------------------------------- | ----------------------------------------------- |
-| `create_family`                             | Signed in (max 20 active families)              |
-| `update_family`                             | `manage_family`                                 |
-| `add_family_member`                         | `manage_members`                                |
-| `update_family_member`                      | `manage_members`, or the person themself        |
-| `create_invitation` / `revoke_invitation`   | `manage_members` (+ subset rule)                |
-| `confirm_owner_access`                      | Manager of the record, not the person           |
-| `get_invitation` / `accept_invitation`      | Signed in; token; matching confirmed email      |
-| `change_member_role` / `revoke_membership`  | `manage_members` (+ subset rule, not self)      |
-| `leave_family`                              | Active member (not the last admin)              |
-| `create_custom_role` / `update_custom_role` | `manage_roles` (+ subset rule)                  |
-| `get_my_permissions`                        | Signed in (returns empty outside your families) |
+| RPC                                            | Needs                                               |
+| ---------------------------------------------- | --------------------------------------------------- |
+| `create_family`                                | Signed in (max 20 active families)                  |
+| `update_family`                                | `manage_family`                                     |
+| `add_family_member`                            | `manage_members`                                    |
+| `update_family_member`                         | `manage_members`, or the person themself            |
+| `create_invitation` / `revoke_invitation`      | `manage_members` (+ subset rule)                    |
+| `confirm_owner_access`                         | Manager of the record, not the person               |
+| `get_invitation` / `accept_invitation`         | Signed in; token; matching confirmed email          |
+| `change_member_role` / `revoke_membership`     | `manage_members` (+ subset rule, not self)          |
+| `leave_family`                                 | Active member (not the last admin)                  |
+| `create_custom_role` / `update_custom_role`    | `manage_roles` (+ subset rule)                      |
+| `get_my_permissions`                           | Signed in (returns empty outside your families)     |
+| `grant_record_access` / `revoke_record_access` | Record steward; record must be `shared` for a grant |
+| `set_document_owners` / `set_document_manager` | Document steward                                    |
 
 ## Known limitations
 
@@ -212,5 +221,6 @@ Clients have `SELECT` only, plus updating their own display name. Every other ch
   for Milestone 7.
 - Invitation links contain the token in the URL path. The invitation page sets
   `Referrer-Policy: no-referrer`, and the tokens are single-use and expire.
-- Grant management UI and owner visibility of grants arrive with record tables in
-  Milestone 3.
+- Grant and revoke are database RPCs. The apps do not yet have a sharing screen.
+- Managers and confirmed legal owners can read the grants on their own records.
+  Grantees can still read only their own grants.

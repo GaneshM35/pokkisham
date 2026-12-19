@@ -27,6 +27,8 @@ export interface TestDatabase {
   createUser(options?: { name?: string; confirmed?: boolean; email?: string }): Promise<TestUser>;
   /** Runs `fn` as an authenticated user (or anon when `user` is null), inside a transaction. */
   as<T>(user: TestUser | null, fn: (session: Session) => Promise<T>): Promise<T>;
+  /** Runs `fn` as Supabase's service_role (what Edge Functions use), inside a transaction. */
+  asService<T>(fn: (session: Session) => Promise<T>): Promise<T>;
   close(): Promise<void>;
 }
 
@@ -38,7 +40,7 @@ function session(db: Executor): Session {
     if (!/^[a-z_]+$/.test(fn)) throw new Error(`Invalid function name: ${fn}`);
     const names = Object.keys(args);
     names.forEach((name) => {
-      if (!/^p_[a-z_]+$/.test(name)) throw new Error(`Invalid argument name: ${name}`);
+      if (!/^p_[a-z0-9_]+$/.test(name)) throw new Error(`Invalid argument name: ${name}`);
     });
     const list = names.map((name, i) => `${name} => $${i + 1}`).join(', ');
     return query<R>(
@@ -99,6 +101,15 @@ export async function createTestDatabase(extraSql: string[] = []): Promise<TestD
           JSON.stringify(
             user ? { sub: user.id, role: 'authenticated', email: user.email } : { role: 'anon' },
           ),
+        ]);
+        return fn(session(tx));
+      });
+    },
+    asService(fn) {
+      return pg.transaction(async (tx) => {
+        await tx.exec(`set local role service_role`);
+        await tx.query(`select set_config('request.jwt.claims', $1, true)`, [
+          JSON.stringify({ role: 'service_role' }),
         ]);
         return fn(session(tx));
       });

@@ -742,6 +742,29 @@ describe('linking a login to a person who had none', () => {
     expect(stale).toEqual({ confirmed: false });
   });
 
+  it('detects record tables that skip the shared privacy rules', async () => {
+    const { incompleteRecordTables } = await import('./support/record-registry');
+    expect(await incompleteRecordTables(db.root)).toEqual([]);
+    await db.root.query(
+      `create table public.loose_records (
+         id uuid primary key, family_id uuid, managed_by_member_id uuid
+       )`,
+    );
+    try {
+      expect(await incompleteRecordTables(db.root)).toEqual([
+        'loose_records: access state',
+        'loose_records: edit guard',
+        'loose_records: manager family key',
+        'loose_records: privacy',
+        'loose_records: rls',
+        'loose_records: unique family key',
+        'loose_records: view policy',
+      ]);
+    } finally {
+      await db.root.query(`drop table public.loose_records`);
+    }
+  });
+
   it('detects record tables missing from the owner-confirmation helpers', async () => {
     expect(await unregisteredRecordTables(db.root)).toEqual([]);
     await db.root.query(

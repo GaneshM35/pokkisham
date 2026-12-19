@@ -4,8 +4,13 @@
  * migration forgot RLS, leaked a privilege or created a bypass.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  DOCUMENT_BUCKET,
+  DOCUMENT_MAX_BYTES,
+  DOCUMENT_MIME_TYPES,
+} from '../../supabase/functions/_shared/document-rules.ts';
 import { createTestDatabase, type TestDatabase } from './support/harness';
-import { unregisteredRecordTables } from './support/record-registry';
+import { incompleteRecordTables, unregisteredRecordTables } from './support/record-registry';
 
 let db: TestDatabase;
 
@@ -51,16 +56,60 @@ describe('database catalogue', () => {
     expect(rows.map((r) => r.proname)).toEqual([
       'can_create_record',
       'can_edit_record',
+      'can_view_document',
       'can_view_record',
       'current_member_id',
       'has_permission',
       'is_active_member',
+      'is_record_steward',
       'my_permissions',
     ]);
   });
 
+  it('reserves upload completion for the service role (Edge Functions)', async () => {
+    const rows = await db.root.query<{ proname: string; auth: boolean; service: boolean }>(`
+      select p.proname,
+             has_function_privilege('authenticated', p.oid, 'execute') as auth,
+             has_function_privilege('service_role', p.oid, 'execute') as service
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public'
+        and p.proname in (
+          'complete_document_version', 'reject_document_version', 'pending_document_upload'
+        )
+      order by 1
+    `);
+    expect(rows).toEqual([
+      { proname: 'complete_document_version', auth: false, service: true },
+      { proname: 'pending_document_upload', auth: false, service: true },
+      { proname: 'reject_document_version', auth: false, service: true },
+    ]);
+  });
+
+  it('keeps every storage bucket private, with the same limits the upload function enforces, and no client storage policies', async () => {
+    const buckets = await db.root.query(
+      `select id, public, file_size_limit::int as limit, allowed_mime_types as types
+       from storage.buckets order by id`,
+    );
+    expect(buckets).toEqual([
+      {
+        id: DOCUMENT_BUCKET,
+        public: false,
+        limit: DOCUMENT_MAX_BYTES,
+        types: [...DOCUMENT_MIME_TYPES],
+      },
+    ]);
+    const policies = await db.root.query(
+      `select policyname from pg_policies where schemaname = 'storage'`,
+    );
+    expect(policies).toEqual([]);
+  });
+
   it('registers every record and owner table with the owner-confirmation helpers', async () => {
     expect(await unregisteredRecordTables(db.root)).toEqual([]);
+  });
+
+  it('requires every record table to enforce privacy through the shared helpers', async () => {
+    expect(await incompleteRecordTables(db.root)).toEqual([]);
   });
 
   it('lets authenticated users write to no table directly, except their display name', async () => {

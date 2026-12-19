@@ -1,4 +1,6 @@
-import { normaliseSiteUrl, readSupabaseConfig } from '@pokkisham/validation';
+import { normaliseSiteUrl, readAppEnvironment, readSupabaseConfig } from '@pokkisham/validation';
+
+export const appEnvironment = readAppEnvironment(process.env.EXPO_PUBLIC_APP_ENV);
 
 /** EXPO_PUBLIC_* values must be referenced literally so Expo can inline them. */
 export const supabaseConfig = readSupabaseConfig({

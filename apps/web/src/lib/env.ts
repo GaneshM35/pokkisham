@@ -1,8 +1,11 @@
 import {
   normaliseSiteUrl,
+  readAppEnvironment,
   readSupabaseConfig,
   type PublicSupabaseConfig,
 } from '@pokkisham/validation';
+
+export const appEnvironment = readAppEnvironment(process.env.NEXT_PUBLIC_APP_ENV);
 
 /**
  * Public Supabase settings. NEXT_PUBLIC_* values must be referenced literally

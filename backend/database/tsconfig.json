@@ -1,7 +1,14 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["node"]
+    "types": ["node"],
+    "allowImportingTsExtensions": true
   },
-  "include": ["tests/**/*.ts", "hosted/**/*.ts"]
+  "include": [
+    "tests/**/*.ts",
+    "hosted/**/*.ts",
+    "../supabase/functions/_shared/document-rules.ts",
+    "../supabase/functions/_shared/document-handlers.ts",
+    "../supabase/functions/_shared/*.test.ts"
+  ]
 }

@@ -71,12 +71,13 @@ npm run android -w @pokkisham/mobile
 Everything below uses free-tier Supabase. Nothing is purchased.
 
 1. **Create a project** at [supabase.com](https://supabase.com) (free plan).
-2. **Apply the database migrations.** You need the project ref and the database password:
+2. **Apply the database migrations.** Record the project ref as the `development` target, then
+   push with the target named explicitly (see [environments](docs/operations/environments.md)):
 
    ```bash
    npx supabase login
-   npx supabase link --project-ref <your-project-ref> --workdir backend
-   npm run db:push
+   cp backend/supabase/targets.example.json backend/supabase/targets.local.json  # add the ref
+   npm run db:push -- --target development
    ```
 
 3. **Configure Auth** (Supabase → Authentication):
@@ -112,7 +113,9 @@ is enough for development. Projects pause after inactivity.
 npm run check            # format check + lint + typecheck (all workspaces) + tests
 npm run test             # Vitest: packages, web helpers and database RLS tests
 npm run test:db          # just the RLS / authorization tests (embedded Postgres, no Docker)
-npm run test:hosted      # opt-in: end-to-end checks against the linked dev Supabase project
+npm run test:hosted      # opt-in: end-to-end checks; development target only, refuses anything else
+npm run db:status -- --target development   # which migrations a hosted target has applied
+npm run db:push -- --target development     # dry run, typed confirmation, then apply
 npm run typecheck        # every workspace, including web and mobile
 npm run lint             # packages + mobile, then web (eslint-config-next)
 npm run format           # Prettier
@@ -130,16 +133,18 @@ After editing `packages/ui-tokens/src/tokens.ts`, regenerate the web theme with
 - [Database schema](docs/database-schema/conceptual-schema.md) — implemented tables, decisions, planned entities
 - [Backend](backend/README.md) and [database conventions & tests](backend/database/README.md)
 - [Security model](docs/security/security-model.md) — current status, threat model, plan
+- [Environments](docs/operations/environments.md) — development vs production, targets, Vercel, mobile
 
 ## Roadmap
 
 | Milestone | Scope                                                                | Status  |
 | --------- | -------------------------------------------------------------------- | ------- |
 | 1         | Monorepo, web + mobile shells, shared packages, design system, docs  | ✅ Done |
-| 2         | Auth, family workspace, invitations, roles, RLS, authorization tests | Review  |
-| 3         | Dashboard on real data, manual assets, valuations, net worth         |         |
-| 4         | Investments: stocks, funds, PPF/NPS, gold, FDs, bonds, transactions  |         |
-| 5         | Insurance: policies, premiums, renewals, claims                      |         |
-| 6         | Secure document vault                                                |         |
-| 7         | Calendar, reminders, notifications                                   |         |
-| 8         | Statement imports, XIRR, reports, OCR, AI assistant                  |         |
+| 2         | Auth, family workspace, invitations, roles, RLS, authorization tests | ✅ Done |
+| 3         | Security, privacy, data protection and production readiness          | Active  |
+| 4         | Dashboard on real data, manual assets, valuations, net worth         |         |
+| 5         | Investments: stocks, funds, PPF/NPS, gold, FDs, bonds, transactions  |         |
+| 6         | Insurance: policies, premiums, renewals, claims                      |         |
+| 7         | Secure document vault                                                |         |
+| 8         | Calendar, reminders, notifications                                   |         |
+| 9         | Statement imports, XIRR, reports, OCR, AI assistant                  |         |

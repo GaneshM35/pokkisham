@@ -48,12 +48,14 @@ provides:
 `db.as(user, …)` runs queries in a transaction as the `authenticated` role with that
 user's JWT claims, exactly like PostgREST does.
 
-| File                               | Covers                                                                  |
-| ---------------------------------- | ----------------------------------------------------------------------- |
-| `tests/catalog.test.ts`            | Structural rules for every table, function, view and policy             |
-| `tests/workspace.test.ts`          | Profiles, families, invitations, roles, revocation, multi-family, audit |
-| `tests/record-access.test.ts`      | Record privacy levels, ownership and aggregates via a reference table   |
-| `tests/support/sample-records.sql` | **Test-only** reference record table showing the required RLS wiring    |
+| File                                 | Covers                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------- |
+| `tests/catalog.test.ts`              | Structural rules for every table, function, view and policy             |
+| `tests/workspace.test.ts`            | Profiles, families, invitations, roles, revocation, multi-family, audit |
+| `tests/record-access.test.ts`        | Record privacy levels, ownership and aggregates via a reference table   |
+| `tests/record-authorization.test.ts` | Grant, revoke, steward-only ownership, admin isolation and audit        |
+| `tests/documents.test.ts`            | Document privacy, versions, and storage authorization                   |
+| `tests/support/sample-records.sql`   | **Test-only** reference record table showing the required RLS wiring    |
 
 When adding a record table in a later milestone, copy the wiring from
 `sample-records.sql` and add tests to `record-access.test.ts` (or a sibling) for the new
@@ -68,9 +70,12 @@ so the same rules are also verified against the hosted project (below).
 npm run test:hosted
 ```
 
-These run against the **linked** Supabase project. They need `npx supabase login`,
-`npx supabase link`, and the URL plus publishable key in `apps/web/.env.local`. They
-never run as part of `npm test`.
+These run only against the **development** target in `backend/supabase/targets.local.json`.
+They need `npx supabase login` and the URL plus publishable key in `apps/web/.env.local`.
+Before anything runs, the config checks that this URL is the development project. It
+refuses a production URL, any other project, or a missing target. SQL setup is sent with
+`--remote=<development ref>`, never to whatever the CLI is linked to. They never run as
+part of `npm test`.
 
 1. **Setup.** Confirmed synthetic users (`e2e-<run>-…@example.com`) are inserted into
    `auth.users` through the CLI's own login. No secret API key or database password is
@@ -88,10 +93,25 @@ never run as part of `npm test`.
    - revocation and rejoining;
    - the audit log.
 3. **Record privacy.** These checks run inside a transaction that is **always rolled
-   back**, because record tables don't exist until Milestone 3. They load
-   `tests/support/sample-records.sql`, then switch to each real test user exactly as
-   PostgREST does.
-4. **Cleanup.** The run's users and families are deleted. Audit rows remain because the
-   log is append-only by design; they contain IDs and action names only.
+   back**. They load `tests/support/sample-records.sql`, then switch to each real test
+   user exactly as PostgREST does.
+4. **Document storage** (`hosted/documents.test.ts`). Runs only after the document
+   migration is pushed and the two Edge Functions are deployed to development. It
+   re-checks the development project ref before creating anything, uses synthetic files
+   tagged with the run id, and calls the real Auth, PostgREST, Storage and Functions
+   APIs with the publishable key. It checks that direct Storage API calls cannot bypass
+   authorization, and that a revoked user cannot get a new signed URL. A URL issued
+   before revocation stays usable until it expires (at most 60 seconds).
+5. **Record authorization** (`hosted/authorization.test.ts`). Runs only after
+   `20261220120000_record_authorization.sql` is pushed to development. It re-checks the
+   development project ref, uses synthetic families and documents tagged with the run id,
+   and exercises grant, revoke, editor self-grant refusal, Family Admin isolation, direct
+   write refusal and ownership history through PostgREST.
+6. **Cleanup.** The workspace suite deletes its users and families. The document and
+   authorization suites delete their logins only: documents and stored files are kept,
+   because there is no deletion endpoint. Every leftover family, title, file name, file
+   body and object metadata carries that run's id. Audit rows remain because the log is
+   append-only.
 
 Use a development project only. Never point this at a project that holds real data.
+Never use real family documents in these tests.

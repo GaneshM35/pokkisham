@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { EnvironmentStrip } from './src/environment-strip';
 import { AppNavigation } from './src/navigation';
 import { SignInScreen } from './src/screens/SignInScreen';
 import { useMyFamilies, useSession } from './src/session';
@@ -57,7 +58,9 @@ function Root() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <Root />
+      <EnvironmentStrip>
+        <Root />
+      </EnvironmentStrip>
       <StatusBar style="auto" />
     </SafeAreaProvider>
   );

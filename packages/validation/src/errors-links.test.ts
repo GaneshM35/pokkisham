@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { environmentNotice, readAppEnvironment } from './env';
 import { fieldErrors, userFacingDatabaseError } from './errors';
 import { authConfirmUrl, invitationUrl, normaliseSiteUrl } from './links';
 
@@ -56,5 +57,21 @@ describe('site links', () => {
     expect(authConfirmUrl('https://app.example.com', '/reset-password?x=1')).toBe(
       'https://app.example.com/auth/confirm?next=%2Freset-password%3Fx%3D1',
     );
+  });
+});
+
+describe('app environment', () => {
+  it('only treats an exact "production" as production', () => {
+    expect(readAppEnvironment('production')).toBe('production');
+    expect(readAppEnvironment(' Production ')).toBe('production');
+    expect(readAppEnvironment('preview')).toBe('preview');
+    expect(readAppEnvironment(undefined)).toBe('development');
+    expect(readAppEnvironment('prod')).toBe('development');
+  });
+
+  it('warns about synthetic data everywhere except production', () => {
+    expect(environmentNotice('production')).toBeNull();
+    expect(environmentNotice('development')).toMatch(/synthetic data only/);
+    expect(environmentNotice('preview')).toMatch(/^Preview/);
   });
 });
