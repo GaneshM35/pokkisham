@@ -6,4 +6,14 @@ export * from './activity';
 export * from './modules';
 export * from './audit';
 export type { FamilySnapshot } from './snapshot';
-export type { Database, Json, MembershipStatus, PermissionCategory, RoleKind } from './database';
+export type {
+  Database,
+  DocumentCategory,
+  DocumentMimeType,
+  DocumentVersionStatus,
+  Json,
+  MembershipStatus,
+  PermissionCategory,
+  RecordPrivacy,
+  RoleKind,
+} from './database';

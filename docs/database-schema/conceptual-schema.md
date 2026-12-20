@@ -57,11 +57,11 @@ Migrations `20261220090000_document_storage.sql`,
 `20261220120000_record_authorization.sql`. Document storage was verified on the
 development project. The authorization migration is local until it is pushed there.
 
-| Table               | Key columns / constraints                                                                                                                                                                                                                                                                          |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `documents`         | `family_id`, `title`, `category`, `privacy` (default `private`), `managed_by_member_id`, `current_version_id` (must be an available version of this document), `archived_at/by`. Never deleted.                                                                                                    |
-| `document_owners`   | `id`, `(document_id, family_id, member_id)`, `ended_at`. Legal owners, separate from the manager. One active row per person. Removing an owner sets `ended_at` and keeps the row. Composite FKs keep owners in the document's family. Rows are never deleted. Documents have no share percentages. |
-| `document_versions` | `version_number` (per document), `status` pending/available/rejected, server-built `object_path` (not client-readable), declared and verified `mime_type` / `size_bytes`, `sha256`, `original_filename`, `version_label`, `effective_from/to`, `make_current`, uploader. Immutable once finished.  |
+| Table               | Key columns / constraints                                                                                                                                                                                                                                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `documents`         | `family_id`, `title`, `category`, `privacy` (default `private`), `managed_by_member_id`, `current_version_id` (must be an available version of this document), `description`, `tags`, `expires_on`, `renewal_on`, `archived_at/by`. Never deleted. Document dates are independent of version `effective_from` / `effective_to`. |
+| `document_owners`   | `id`, `(document_id, family_id, member_id)`, `ended_at`. Legal owners, separate from the manager. One active row per person. Removing an owner sets `ended_at` and keeps the row. Composite FKs keep owners in the document's family. Rows are never deleted. Documents have no share percentages.                              |
+| `document_versions` | `version_number` (per document), `status` pending/available/rejected, server-built `object_path` (not client-readable), declared and verified `mime_type` / `size_bytes`, `sha256`, `original_filename`, `version_label`, `effective_from/to`, `make_current`, uploader. Immutable once finished.                               |
 
 A renewal (for example, next year's insurance policy) is a new version with its own label
 and effective dates; the previous version stays available as history. Linking documents
@@ -183,5 +183,5 @@ erDiagram
   worth.
 
 - **Documents:** `documents`, `document_owners` and `document_versions` are implemented
-  (above). Still planned: `document_tags`, `document_relationships`.
+  (above). Tags are a document-level `text[]`. Still planned: `document_relationships`.
 - **System:** `reminders`, `notifications`, `import_batches`, `import_files`.

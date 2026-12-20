@@ -101,6 +101,11 @@ export interface Database {
           /** Archived documents are visible only to their manager and confirmed owners. */
           archived_at: string | null;
           archived_by_user_id: string | null;
+          description: string | null;
+          tags: string[];
+          /** Document-level expiry. Not the current version's effective_to. */
+          expires_on: string | null;
+          renewal_on: string | null;
         };
         Insert: NoWrites;
         Update: NoWrites;
@@ -348,6 +353,16 @@ export interface Database {
       };
       update_document: {
         Args: { p_document_id: string; p_title: string; p_category: DocumentCategory };
+        Returns: undefined;
+      };
+      set_document_metadata: {
+        Args: {
+          p_document_id: string;
+          p_description?: string | null;
+          p_tags?: string[];
+          p_expires_on?: string | null;
+          p_renewal_on?: string | null;
+        };
         Returns: undefined;
       };
       set_document_privacy: {

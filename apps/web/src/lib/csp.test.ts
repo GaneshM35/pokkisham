@@ -22,4 +22,12 @@ describe('buildContentSecurityPolicy', () => {
   it('creates a different nonce for every request', () => {
     expect(createNonce()).not.toBe(createNonce());
   });
+
+  it('does not open a browser path to Supabase Storage', () => {
+    const csp = buildContentSecurityPolicy('abc123', false);
+    expect(csp).toContain(`connect-src 'self'`);
+    expect(csp).toContain(`default-src 'self'`);
+    expect(csp).not.toContain('supabase');
+    expect(csp).not.toContain('https:');
+  });
 });
