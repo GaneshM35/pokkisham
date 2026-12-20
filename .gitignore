@@ -44,3 +44,9 @@ npm-debug.log*
 
 # Supabase project refs per environment (see backend/supabase/targets.example.json)
 backend/supabase/targets.local.json
+
+# Encrypted backups, local backup config, and key material
+backups/
+backend/backup/config.local.json
+*.tar.age
+*.agekey

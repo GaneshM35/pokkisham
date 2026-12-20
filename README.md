@@ -135,6 +135,7 @@ After editing `packages/ui-tokens/src/tokens.ts`, regenerate the web theme with
 - [Backend](backend/README.md) and [database conventions & tests](backend/database/README.md)
 - [Security model](docs/security/security-model.md) — current status, threat model, plan
 - [Environments](docs/operations/environments.md) — development vs production, targets, Vercel, mobile
+- [Backup architecture](docs/backup-architecture.md) and [disaster-recovery runbook](docs/disaster-recovery-runbook.md)
 
 ## Roadmap
 
