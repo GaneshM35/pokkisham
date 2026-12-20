@@ -16,6 +16,7 @@ export const RETENTION = Object.freeze({
 });
 
 export const DEFAULT_PRIMARY_DIR = path.join(os.homedir(), 'PokkishamBackups');
+export const DEFAULT_REHEARSAL_DIR = path.join(os.homedir(), 'PokkishamRehearsal');
 export const DEFAULT_KEY_FILE = path.join(
   os.homedir(),
   '.pokkisham',

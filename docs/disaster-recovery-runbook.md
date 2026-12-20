@@ -1,6 +1,6 @@
 # Disaster-recovery runbook
 
-**Phase 4B, Stage 2.** This runbook covers backup creation, verification, encryption-key recovery, and retention. Restore has not been implemented or rehearsed. Do not claim that Pokkisham can be recovered until Stages 3 and 4 succeed.
+**Phase 4B Stage 2, with a Phase 4C local rehearsal.** Operational restore is still not approved. The local rehearsal is recorded in [local disaster-recovery rehearsal](local-disaster-recovery-rehearsal.md).
 
 Development only. Production project `ccvjxewrqtdzeafyslqu` must not be contacted.
 

@@ -6,6 +6,7 @@
  *   node scripts/backup.mjs create --target development
  *   node scripts/backup.mjs verify --target development [--id <backupId>]
  *   node scripts/backup.mjs retain --target development
+ *   node scripts/backup.mjs rehearsal --target development --rehearsal-only
  */
 import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,8 @@ import { generateKey, publicRecipient, readKeyPresence } from './backup/crypto.m
 import { BackupError } from './backup/errors.mjs';
 import { info } from './backup/log.mjs';
 import { applyRetention, createBackup, verifyEncryptedBackup } from './backup/pipeline.mjs';
+import { createRehearsalBackup } from './backup/rehearsal.mjs';
+import { DEFAULT_REHEARSAL_DIR } from './backup/constants.mjs';
 import {
   copyStorageObjects,
   dumpAuth,
@@ -33,15 +36,17 @@ function parseArgs(argv) {
   const [command, ...rest] = argv;
   let target;
   let id;
+  let rehearsalOnly = false;
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
     if (arg === '--target') target = rest[++i];
     else if (arg.startsWith('--target=')) target = arg.slice('--target='.length);
     else if (arg === '--id') id = rest[++i];
     else if (arg.startsWith('--id=')) id = arg.slice('--id='.length);
+    else if (arg === '--rehearsal-only') rehearsalOnly = true;
     else throw new BackupError(`Unknown argument "${arg}".`);
   }
-  return { command, target, id };
+  return { command, target, id, rehearsalOnly };
 }
 
 const liveAdapters = {
@@ -56,7 +61,7 @@ const liveAdapters = {
 };
 
 async function main() {
-  const { command, target, id } = parseArgs(process.argv.slice(2));
+  const { command, target, id, rehearsalOnly } = parseArgs(process.argv.slice(2));
   const config = loadBackupConfig();
 
   if (command === 'keygen') {
@@ -87,6 +92,24 @@ async function main() {
       throw new BackupError('Backup encryption key is missing. Run npm run backup:keygen.');
     }
     await createBackup({ ...config, target, adapters: liveAdapters });
+    return;
+  }
+
+  if (command === 'rehearsal') {
+    if (!rehearsalOnly) {
+      throw new BackupError('Rehearsal backup requires explicit --rehearsal-only confirmation.');
+    }
+    if (!readKeyPresence(config.keyFile)) {
+      throw new BackupError('Backup encryption key is missing. Run npm run backup:keygen.');
+    }
+    await createRehearsalBackup({
+      target,
+      rehearsalOnly: true,
+      rehearsalDir: process.env.POKKISHAM_REHEARSAL_DIR || DEFAULT_REHEARSAL_DIR,
+      primaryDir: config.primaryDir,
+      keyFile: config.keyFile,
+      adapters: liveAdapters,
+    });
     return;
   }
 
@@ -135,7 +158,7 @@ async function main() {
   }
 
   throw new BackupError(
-    'Usage: backup.mjs <keygen|create|verify|retain|status> --target development',
+    'Usage: backup.mjs <keygen|create|verify|retain|status|rehearsal> --target development [--rehearsal-only]',
   );
 }
 

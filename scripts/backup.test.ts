@@ -15,6 +15,7 @@ import { generateKey } from './backup/crypto.mjs';
 import { BackupError } from './backup/errors.mjs';
 import { sha256File } from './backup/hash.mjs';
 import { createBackup, verifyEncryptedBackup } from './backup/pipeline.mjs';
+import { createRehearsalBackup } from './backup/rehearsal.mjs';
 import { selectRetainedBackups } from './backup/retention.mjs';
 import { backupPaths, readKnownGood } from './backup/store.mjs';
 import { resolveBackupTarget } from './backup/target.mjs';
@@ -280,6 +281,43 @@ describe('encrypted backup pipeline', () => {
         now: () => new Date('2026-12-20T12:25:00Z'),
       }),
     ).rejects.toThrow(/unexpected/);
+  });
+});
+
+describe('rehearsal-only backup', () => {
+  it('requires explicit confirmation and never marks an operational backup good', async () => {
+    const dirs = await harness();
+    const rehearsalDir = tempDir('pokkisham-rehearsal-');
+    await expect(
+      createRehearsalBackup({
+        target: 'development',
+        targets,
+        rehearsalOnly: false,
+        rehearsalDir,
+        primaryDir: dirs.primaryDir,
+        keyFile: dirs.keyFile,
+        adapters: syntheticAdapters(),
+      }),
+    ).rejects.toThrow(/rehearsal-only/);
+
+    const meta = await createRehearsalBackup({
+      target: 'development',
+      targets,
+      rehearsalOnly: true,
+      rehearsalDir,
+      primaryDir: dirs.primaryDir,
+      keyFile: dirs.keyFile,
+      adapters: syntheticAdapters(),
+      now: () => new Date('2026-12-20T13:00:00Z'),
+    });
+    expect(meta.status).toBe('rehearsal-only');
+    expect(meta.operational).toBe(false);
+    expect(readKnownGood(dirs.primaryDir)).toBeNull();
+    const manifest = await verifyEncryptedBackup({
+      archive: meta.archive,
+      keyFile: dirs.keyFile,
+    });
+    expect(manifest.purpose).toBe('rehearsal-only');
   });
 });
 
