@@ -118,6 +118,17 @@ describe('database catalogue', () => {
     ]);
   });
 
+  it('lets only the verified user preflight an upload finish', async () => {
+    const [row] = await db.root.query<{ auth: boolean; anon: boolean; service: boolean }>(`
+      select has_function_privilege('authenticated', p.oid, 'execute') as auth,
+             has_function_privilege('anon', p.oid, 'execute') as anon,
+             has_function_privilege('service_role', p.oid, 'execute') as service
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname = 'authorize_document_upload_finish'
+    `);
+    expect(row).toEqual({ auth: true, anon: false, service: false });
+  });
+
   it('keeps every storage bucket private, with the same limits the upload function enforces, and no client storage policies', async () => {
     const buckets = await db.root.query(
       `select id, public, file_size_limit::int as limit, allowed_mime_types as types

@@ -854,11 +854,20 @@ values (${sqlUuid(pension)}, ${A}, ${sqlUuid(state.members.lakshmi)}, 100);`,
 
   describe('sign-out', () => {
     it('revokes the refresh token', async () => {
-      const client = await signIn('kavin');
-      const { data } = await client.auth.getSession();
-      const refreshToken = data.session!.refresh_token;
+      // Kavin already enrolled TOTP in setup. A second signIn() would try to
+      // enroll "E2E authenticator" again, which Auth rejects.
+      const existing = await clients.kavin.auth.getSession();
+      const session = existing.data.session!;
+      const client = newClient();
+      const restored = await client.auth.setSession({
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
+      });
+      expect(restored.error).toBeNull();
       await client.auth.signOut();
-      const reuse = await newClient().auth.refreshSession({ refresh_token: refreshToken });
+      const reuse = await newClient().auth.refreshSession({
+        refresh_token: session.refresh_token,
+      });
       expect(reuse.error).not.toBeNull();
     });
   });

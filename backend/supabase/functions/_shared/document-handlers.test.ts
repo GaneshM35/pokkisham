@@ -3,7 +3,6 @@ import {
   handleDocumentUpload,
   handleDocumentUrl,
   type DocumentServices,
-  type PendingVersion,
   type RpcResult,
 } from './document-handlers.ts';
 import {
@@ -15,7 +14,6 @@ import {
 } from './document-rules.ts';
 
 const USER = '11111111-1111-4111-8111-111111111111';
-const OTHER = '22222222-2222-4222-8222-222222222222';
 const VERSION = '33333333-3333-4333-8333-333333333333';
 const DOCUMENT = '44444444-4444-4444-8444-444444444444';
 const PATH = `fam/${DOCUMENT}/${VERSION}`;
@@ -30,6 +28,7 @@ interface Fake {
   services: DocumentServices;
   calls: { fn: string; args: Record<string, unknown>; as: 'user' | 'service' }[];
   removed: string[];
+  reads: string[];
   signedFor: { path: string; expiresIn: number }[];
 }
 
@@ -37,15 +36,22 @@ function fake(
   options: {
     user?: string | null;
     aal?: string;
-    userRpc?: (fn: string) => RpcResult<unknown>;
+    userRpc?: (fn: string, args: Record<string, unknown>) => RpcResult<unknown>;
     serviceRpc?: (fn: string) => RpcResult<unknown>;
-    version?: Partial<PendingVersion> | null;
+    version?: { declaredMimeType?: string; declaredSizeBytes?: number };
     stored?: Uint8Array | null;
+    removeOk?: boolean;
   } = {},
 ): Fake {
   const calls: Fake['calls'] = [];
   const removed: string[] = [];
+  const reads: string[] = [];
   const signedFor: Fake['signedFor'] = [];
+  const finishGrant = {
+    object_path: PATH,
+    declared_mime_type: options.version?.declaredMimeType ?? 'application/pdf',
+    declared_size_bytes: options.version?.declaredSizeBytes ?? PDF.byteLength,
+  };
   const services: DocumentServices = {
     verifyUser: async (token) =>
       token === 'good' || token === 'aal1'
@@ -53,36 +59,34 @@ function fake(
         : null,
     userRpc: async <T>(_token: string, fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args, as: 'user' });
-      return (options.userRpc?.(fn) ?? { data: null, error: null }) as RpcResult<T>;
+      if (options.userRpc) return options.userRpc(fn, args) as RpcResult<T>;
+      if (fn === 'authorize_document_upload_finish') {
+        return { data: [finishGrant], error: null } as RpcResult<T>;
+      }
+      return { data: null, error: null } as RpcResult<T>;
     },
     serviceRpc: async <T>(fn: string, args: Record<string, unknown>) => {
       calls.push({ fn, args, as: 'service' });
       return (options.serviceRpc?.(fn) ?? { data: 1, error: null }) as RpcResult<T>;
     },
-    pendingVersion: async () =>
-      options.version === null
-        ? null
-        : {
-            objectPath: PATH,
-            declaredMimeType: 'application/pdf',
-            declaredSizeBytes: PDF.byteLength,
-            uploadedByUserId: USER,
-            status: 'pending',
-            ...options.version,
-          },
     storage: {
       signedDownloadUrl: async (_bucket, path, expiresIn) => {
         signedFor.push({ path, expiresIn });
         return `https://storage.test/${path}?token=t`;
       },
       signedUploadUrl: async () => ({ token: 'upload-token' }),
-      read: async () => (options.stored === undefined ? PDF : options.stored),
+      read: async (_bucket, path) => {
+        reads.push(path);
+        return options.stored === undefined ? PDF : options.stored;
+      },
       remove: async (_bucket, path) => {
+        if (options.removeOk === false) return false;
         removed.push(path);
+        return true;
       },
     },
   };
-  return { services, calls, removed, signedFor };
+  return { services, calls, removed, reads, signedFor };
 }
 
 function post(body: unknown, token: string | null = 'good', method = 'POST') {
@@ -272,6 +276,11 @@ describe('document-upload: finish', () => {
     expect(await res.json()).toEqual({ versionId: VERSION, versionNumber: 2 });
     expect(f.calls).toEqual([
       {
+        fn: 'authorize_document_upload_finish',
+        as: 'user',
+        args: { p_version_id: VERSION },
+      },
+      {
         fn: 'complete_document_version',
         as: 'service',
         args: {
@@ -283,26 +292,32 @@ describe('document-upload: finish', () => {
         },
       },
     ]);
+    expect(f.reads).toEqual([PATH]);
     expect(f.removed).toEqual([]);
   });
 
-  it('does not treat a failed pending-upload lookup as a permission refusal', async () => {
-    const f = fake();
-    f.services.pendingVersion = async () => {
-      throw new Error('lookup failed');
-    };
+  it('refuses finish when the live preflight denies it, without reading or deleting Storage', async () => {
+    const f = fake({
+      userRpc: () => ({ data: null, error: { code: '42501', message: 'Not allowed' } }),
+    });
     const res = await handleDocumentUpload(post(finish), f.services);
-    expect(res.status).toBe(502);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'Not allowed' });
+    expect(f.reads).toEqual([]);
     expect(f.removed).toEqual([]);
+    expect(f.calls).toEqual([
+      { fn: 'authorize_document_upload_finish', as: 'user', args: { p_version_id: VERSION } },
+    ]);
   });
 
   it('refuses to finish someone else’s upload, or one that is not pending', async () => {
-    for (const version of [{ uploadedByUserId: OTHER }, { status: 'available' }, null]) {
-      const f = fake({ version });
-      expect((await handleDocumentUpload(post(finish), f.services)).status).toBe(403);
-      expect(f.calls).toEqual([]);
-      expect(f.removed).toEqual([]);
-    }
+    const f = fake({
+      userRpc: () => ({ data: null, error: { code: '42501', message: 'Not allowed' } }),
+    });
+    expect((await handleDocumentUpload(post(finish), f.services)).status).toBe(403);
+    expect(f.reads).toEqual([]);
+    expect(f.removed).toEqual([]);
+    expect(f.calls.map((call) => call.fn)).toEqual(['authorize_document_upload_finish']);
   });
 
   it.each([
@@ -322,23 +337,37 @@ describe('document-upload: finish', () => {
     const res = await handleDocumentUpload(post(finish), f.services);
     expect(res.status).toBe(422);
     expect(((await res.json()) as { reason: string }).reason).toBe(reason);
+    expect(f.reads).toEqual([PATH]);
     expect(f.removed).toEqual([PATH]);
-    expect(f.calls).toEqual([
-      {
-        fn: 'reject_document_version',
-        as: 'service',
-        args: { p_version_id: VERSION, p_actor_user_id: USER, p_reason: reason },
-      },
+    expect(f.calls.map((call) => call.fn)).toEqual([
+      'authorize_document_upload_finish',
+      'authorize_document_upload_finish',
+      'reject_document_version',
     ]);
+    expect(f.calls[2]).toEqual({
+      fn: 'reject_document_version',
+      as: 'service',
+      args: { p_version_id: VERSION, p_actor_user_id: USER, p_reason: reason },
+    });
   });
 
-  it('deletes the stored bytes when the database refuses completion', async () => {
+  it('deletes the stored bytes when completion fails and the caller is still authorized', async () => {
     const f = fake({
       serviceRpc: () => ({ data: null, error: { code: '42501', message: 'Not allowed' } }),
     });
     const res = await handleDocumentUpload(post(finish), f.services);
     expect(res.status).toBe(403);
+    expect(f.reads).toEqual([PATH]);
     expect(f.removed).toEqual([PATH]);
+  });
+
+  it('rejects an invalid or expired finish token before reading Storage', async () => {
+    const f = fake();
+    expect((await handleDocumentUpload(post(finish, 'expired'), f.services)).status).toBe(401);
+    expect((await handleDocumentUpload(post(finish, null), f.services)).status).toBe(401);
+    expect(f.calls).toEqual([]);
+    expect(f.reads).toEqual([]);
+    expect(f.removed).toEqual([]);
   });
 
   it('refuses finish for a password-only session before reading Storage', async () => {
@@ -346,6 +375,134 @@ describe('document-upload: finish', () => {
     const res = await handleDocumentUpload(post({ ...finish, aal: 'aal2' }, 'aal1'), f.services);
     expect(res.status).toBe(403);
     expect(f.calls).toEqual([]);
+    expect(f.reads).toEqual([]);
     expect(f.removed).toEqual([]);
+  });
+
+  it('does not read or delete Storage when a still-valid AAL2 token has no verified factor', async () => {
+    const f = fake({
+      userRpc: () => ({
+        data: null,
+        error: { code: '42501', message: 'Confirm your authenticator to continue' },
+      }),
+    });
+    const res = await handleDocumentUpload(post(finish), f.services);
+    expect(res.status).toBe(403);
+    expect(f.reads).toEqual([]);
+    expect(f.removed).toEqual([]);
+    expect(f.calls.map((call) => call.fn)).toEqual(['authorize_document_upload_finish']);
+  });
+
+  it('does not delete Storage after completion fails if the factor was removed', async () => {
+    let checks = 0;
+    const f = fake({
+      serviceRpc: () => ({ data: null, error: { code: '42501', message: 'Not allowed' } }),
+      userRpc: (fn) => {
+        if (fn !== 'authorize_document_upload_finish') return { data: null, error: null };
+        checks += 1;
+        if (checks === 1) {
+          return {
+            data: [
+              {
+                object_path: PATH,
+                declared_mime_type: 'application/pdf',
+                declared_size_bytes: PDF.byteLength,
+              },
+            ],
+            error: null,
+          };
+        }
+        return {
+          data: null,
+          error: { code: '42501', message: 'Confirm your authenticator to continue' },
+        };
+      },
+    });
+    const res = await handleDocumentUpload(post(finish), f.services);
+    expect(res.status).toBe(403);
+    expect(f.reads).toEqual([PATH]);
+    expect(f.removed).toEqual([]);
+    expect(f.calls.map((call) => call.fn)).toEqual([
+      'authorize_document_upload_finish',
+      'complete_document_version',
+      'authorize_document_upload_finish',
+    ]);
+  });
+
+  it('does not delete Storage on the rejection path after the factor is removed', async () => {
+    let checks = 0;
+    const f = fake({
+      stored: HTML,
+      version: { declaredSizeBytes: HTML.byteLength },
+      userRpc: (fn) => {
+        if (fn !== 'authorize_document_upload_finish') return { data: null, error: null };
+        checks += 1;
+        if (checks === 1) {
+          return {
+            data: [
+              {
+                object_path: PATH,
+                declared_mime_type: 'application/pdf',
+                declared_size_bytes: HTML.byteLength,
+              },
+            ],
+            error: null,
+          };
+        }
+        return {
+          data: null,
+          error: { code: '42501', message: 'Confirm your authenticator to continue' },
+        };
+      },
+    });
+    const res = await handleDocumentUpload(post(finish), f.services);
+    expect(res.status).toBe(403);
+    expect(f.reads).toEqual([PATH]);
+    expect(f.removed).toEqual([]);
+    expect(f.calls.map((call) => call.fn)).toEqual([
+      'authorize_document_upload_finish',
+      'authorize_document_upload_finish',
+    ]);
+  });
+
+  it('does not delete Storage when the rejection RPC fails', async () => {
+    const f = fake({
+      stored: HTML,
+      version: { declaredSizeBytes: HTML.byteLength },
+      serviceRpc: (fn) =>
+        fn === 'reject_document_version'
+          ? { data: null, error: { code: '42501', message: 'Not allowed' } }
+          : { data: 1, error: null },
+    });
+    const res = await handleDocumentUpload(post(finish), f.services);
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'Not allowed' });
+    expect(f.reads).toEqual([PATH]);
+    expect(f.removed).toEqual([]);
+    expect(f.calls.map((call) => call.fn)).toEqual([
+      'authorize_document_upload_finish',
+      'authorize_document_upload_finish',
+      'reject_document_version',
+    ]);
+  });
+
+  it('does not report a successful rejection when Storage deletion fails', async () => {
+    const f = fake({
+      stored: HTML,
+      version: { declaredSizeBytes: HTML.byteLength },
+      removeOk: false,
+    });
+    const res = await handleDocumentUpload(post(finish), f.services);
+    expect(res.status).toBe(502);
+    expect(await res.json()).toEqual({
+      error: 'The upload was rejected, but the stored file could not be removed.',
+    });
+    expect(f.reads).toEqual([PATH]);
+    expect(f.removed).toEqual([]);
+    expect(f.calls.map((call) => call.fn)).toEqual([
+      'authorize_document_upload_finish',
+      'authorize_document_upload_finish',
+      'reject_document_version',
+    ]);
   });
 });

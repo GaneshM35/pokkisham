@@ -519,6 +519,76 @@ describe('uploads', () => {
     await expect(beginVersion(w.priya, busy)).rejects.toThrow(/already in progress/);
   });
 
+  it('lets the uploader preflight a pending finish only with a protected session and edit rights', async () => {
+    const local = await world();
+    const pendingDoc = await createDocument(local.priya, local.familyId);
+    const begun = await beginVersion(local.priya, pendingDoc);
+
+    const [allowed] = await db.as(local.priya, (s) =>
+      s.rpc<{ object_path: string }>('authorize_document_upload_finish', {
+        p_version_id: begun.version_id,
+      }),
+    );
+    expect(allowed?.object_path).toBe(begun.object_path);
+
+    await expect(
+      db.as(
+        local.priya,
+        (s) => s.rpc('authorize_document_upload_finish', { p_version_id: begun.version_id }),
+        { aal: 'aal1' },
+      ),
+    ).rejects.toThrow(/authenticator/i);
+
+    await expect(
+      db.as(local.meena, (s) =>
+        s.rpc('authorize_document_upload_finish', { p_version_id: begun.version_id }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+
+    await db.root.query(`delete from auth.mfa_factors where user_id = $1`, [local.priya.id]);
+    try {
+      await expect(
+        db.as(local.priya, (s) =>
+          s.rpc('authorize_document_upload_finish', { p_version_id: begun.version_id }),
+        ),
+      ).rejects.toThrow(/authenticator/i);
+    } finally {
+      await db.root.query(
+        `insert into auth.mfa_factors (user_id, friendly_name, factor_type, status)
+         values ($1, 'Test authenticator', 'totp', 'verified')`,
+        [local.priya.id],
+      );
+    }
+  });
+
+  it('refuses the finish preflight after the uploader loses edit access', async () => {
+    const local = await world();
+    const pendingDoc = await createDocument(local.meena, local.familyId);
+    const begun = await beginVersion(local.meena, pendingDoc);
+    await db.as(local.arjun, (s) =>
+      s.rpc('revoke_membership', { p_membership_id: local.memberships.meena }),
+    );
+    await expect(
+      db.as(local.meena, (s) =>
+        s.rpc('authorize_document_upload_finish', { p_version_id: begun.version_id }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+  });
+
+  it('refuses the finish preflight for an expired upload', async () => {
+    const pendingDoc = await createDocument(w.priya, w.familyId);
+    const begun = await beginVersion(w.priya, pendingDoc);
+    await db.root.query(
+      `update public.document_versions set upload_expires_at = now() - interval '1 second' where id = $1`,
+      [begun.version_id],
+    );
+    await expect(
+      db.as(w.priya, (s) =>
+        s.rpc('authorize_document_upload_finish', { p_version_id: begun.version_id }),
+      ),
+    ).rejects.toThrow(/expired/);
+  });
+
   it('lets only the service role read a pending upload, including its storage path', async () => {
     const pendingDoc = await createDocument(w.priya, w.familyId);
     const begun = await beginVersion(w.priya, pendingDoc);

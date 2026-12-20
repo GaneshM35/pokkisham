@@ -2,7 +2,7 @@
 // and SUPABASE_SERVICE_ROLE_KEY are injected by Supabase into every Edge
 // Function; they are never stored in this repository or sent to clients.
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
-import type { DocumentServices, PendingVersion } from './document-handlers.ts';
+import type { DocumentServices } from './document-handlers.ts';
 
 declare const Deno: { env: { get(name: string): string | undefined } };
 
@@ -54,23 +54,6 @@ export const services: DocumentServices = {
     const { data, error } = await service.rpc(fn, args);
     return { data, error: error ? { code: error.code, message: error.message } : null };
   },
-  async pendingVersion(versionId): Promise<PendingVersion | null> {
-    // object_path is not selectable by clients. The service-role RPC is the
-    // only read path, so a missing table grant cannot look like "not allowed".
-    const { data, error } = await service.rpc('pending_document_upload', {
-      p_version_id: versionId,
-    });
-    if (error) throw new Error('pending upload lookup failed');
-    const row = Array.isArray(data) ? data[0] : data;
-    if (!row) return null;
-    return {
-      objectPath: row.object_path,
-      declaredMimeType: row.declared_mime_type,
-      declaredSizeBytes: Number(row.declared_size_bytes),
-      uploadedByUserId: row.uploaded_by_user_id,
-      status: row.status,
-    };
-  },
   storage: {
     async signedDownloadUrl(bucket, path, expiresIn) {
       const { data, error } = await service.storage.from(bucket).createSignedUrl(path, expiresIn);
@@ -87,7 +70,8 @@ export const services: DocumentServices = {
       return error || !data ? null : new Uint8Array(await data.arrayBuffer());
     },
     async remove(bucket, path) {
-      await service.storage.from(bucket).remove([path]);
+      const { error } = await service.storage.from(bucket).remove([path]);
+      return !error;
     },
   },
 };

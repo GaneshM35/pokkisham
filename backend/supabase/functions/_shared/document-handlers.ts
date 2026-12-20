@@ -4,8 +4,10 @@
  *
  * Every authorization decision is made by Postgres:
  *   - user-facing RPCs run with the caller's own session (RLS, auth.uid());
- *   - only after they succeed does the service role sign a URL, read stored
- *     bytes, or mark a verified upload complete.
+ *   - finish reads or deletes Storage only after authorize_document_upload_finish
+ *     succeeds for that verified user, including a live verified TOTP factor;
+ *   - only after those checks succeed does the service role sign a URL, read
+ *     stored bytes, or mark a verified upload complete.
  */
 import {
   DOCUMENT_BUCKET,
@@ -21,14 +23,6 @@ export interface RpcError {
   message: string;
 }
 export type RpcResult<T> = { data: T | null; error: RpcError | null };
-
-export interface PendingVersion {
-  objectPath: string;
-  declaredMimeType: string;
-  declaredSizeBytes: number;
-  uploadedByUserId: string | null;
-  status: string;
-}
 
 export interface VerifiedSession {
   userId: string;
@@ -46,12 +40,12 @@ export interface DocumentServices {
   userRpc<T>(accessToken: string, fn: string, args: Record<string, unknown>): Promise<RpcResult<T>>;
   /** Calls a service-role-only RPC. */
   serviceRpc<T>(fn: string, args: Record<string, unknown>): Promise<RpcResult<T>>;
-  pendingVersion(versionId: string): Promise<PendingVersion | null>;
   storage: {
     signedDownloadUrl(bucket: string, path: string, expiresIn: number): Promise<string | null>;
     signedUploadUrl(bucket: string, path: string): Promise<{ token: string } | null>;
     read(bucket: string, path: string): Promise<Uint8Array | null>;
-    remove(bucket: string, path: string): Promise<void>;
+    /** Returns false when Storage reports that the object could not be removed. */
+    remove(bucket: string, path: string): Promise<boolean>;
   };
 }
 
@@ -148,7 +142,7 @@ export async function handleDocumentUpload(req: Request, services: DocumentServi
   if (parsed instanceof Response) return parsed;
   const { body } = parsed;
   if (body.action === 'start') return startUpload(parsed.token, body, services);
-  if (body.action === 'finish') return finishUpload(parsed.userId, body, services);
+  if (body.action === 'finish') return finishUpload(parsed.token, parsed.userId, body, services);
   return json(400, { error: 'Invalid request' });
 }
 
@@ -210,7 +204,38 @@ const REJECTION_MESSAGES: Record<RejectReason, string> = {
   missing: 'The file was not received. Try again.',
 };
 
+type FinishGrant = {
+  object_path: string;
+  declared_mime_type: string;
+  declared_size_bytes: number;
+};
+
+/**
+ * Live check as the verified user. AAL2 on the token is not enough: the
+ * database also requires a current verified TOTP factor, the uploader match,
+ * an unexpired pending version, and current document-edit rights.
+ */
+async function authorizeFinish(
+  token: string,
+  versionId: string,
+  services: DocumentServices,
+): Promise<FinishGrant | Response> {
+  const { data, error } = await services.userRpc<FinishGrant[]>(
+    token,
+    'authorize_document_upload_finish',
+    { p_version_id: versionId },
+  );
+  const row = data?.[0];
+  if (error || !row?.object_path) return error ? fromRpcError(error) : notAllowed();
+  return {
+    object_path: row.object_path,
+    declared_mime_type: row.declared_mime_type,
+    declared_size_bytes: Number(row.declared_size_bytes),
+  };
+}
+
 async function finishUpload(
+  token: string,
   userId: string,
   body: Record<string, unknown>,
   services: DocumentServices,
@@ -218,33 +243,49 @@ async function finishUpload(
   const versionId = uuidOrNull(body.versionId);
   if (!versionId) return json(400, { error: 'Invalid request' });
 
-  let version: PendingVersion | null;
-  try {
-    version = await services.pendingVersion(versionId);
-  } catch {
-    return json(502, { error: 'Could not check the upload. Try again.' });
-  }
-  if (!version || version.status !== 'pending' || version.uploadedByUserId !== userId) {
-    return notAllowed();
-  }
+  // No Storage read or delete until the live database check succeeds.
+  const authorized = await authorizeFinish(token, versionId, services);
+  if (authorized instanceof Response) return authorized;
 
   const reject = async (reason: RejectReason) => {
-    await services.storage.remove(DOCUMENT_BUCKET, version.objectPath);
-    await services.serviceRpc('reject_document_version', {
+    // Re-check immediately before any mutation. A factor removed after the
+    // first check must not reject or delete the pending object.
+    const again = await authorizeFinish(token, versionId, services);
+    if (again instanceof Response) return again;
+
+    // Record the rejection first. If this fails, leave the Storage object in
+    // place so a pending version is not left without its bytes.
+    const { error: rejectError } = await services.serviceRpc('reject_document_version', {
       p_version_id: versionId,
       p_actor_user_id: userId,
       p_reason: reason,
     });
+    if (rejectError) return fromRpcError(rejectError);
+
+    // The version is already rejected. Cleanup is best-effort and not atomic
+    // with the database write; a failed delete must not be reported as success.
+    let removed = false;
+    try {
+      removed = await services.storage.remove(DOCUMENT_BUCKET, again.object_path);
+    } catch {
+      removed = false;
+    }
+    if (!removed) {
+      return json(502, {
+        error: 'The upload was rejected, but the stored file could not be removed.',
+      });
+    }
     return json(422, { error: REJECTION_MESSAGES[reason], reason });
   };
 
-  const bytes = await services.storage.read(DOCUMENT_BUCKET, version.objectPath);
+  const bytes = await services.storage.read(DOCUMENT_BUCKET, authorized.object_path);
   if (!bytes) return reject('missing');
   if (bytes.byteLength > DOCUMENT_MAX_BYTES) return reject('too_large');
-  if (bytes.byteLength !== version.declaredSizeBytes) return reject('size_mismatch');
+  if (bytes.byteLength !== authorized.declared_size_bytes) return reject('size_mismatch');
   const actual = sniffDocumentType(bytes);
-  if (!actual || !sameDocumentType(version.declaredMimeType, actual))
+  if (!actual || !sameDocumentType(authorized.declared_mime_type, actual)) {
     return reject('type_mismatch');
+  }
 
   const { data: versionNumber, error } = await services.serviceRpc<number>(
     'complete_document_version',
@@ -257,8 +298,21 @@ async function finishUpload(
     },
   );
   if (error) {
-    // Access lost or upload expired: the stored bytes must not linger.
-    await services.storage.remove(DOCUMENT_BUCKET, version.objectPath);
+    // Delete only while the caller is still allowed to finish this upload.
+    const again = await authorizeFinish(token, versionId, services);
+    if (!(again instanceof Response)) {
+      let removed = false;
+      try {
+        removed = await services.storage.remove(DOCUMENT_BUCKET, again.object_path);
+      } catch {
+        removed = false;
+      }
+      if (!removed) {
+        return json(502, {
+          error: 'The upload could not be finished, and the stored file could not be removed.',
+        });
+      }
+    }
     return fromRpcError(error);
   }
   return json(200, { versionId, versionNumber });
