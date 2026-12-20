@@ -1,10 +1,34 @@
 # Disaster-recovery assessment
 
-**Phase 4B, Stage 1. Read-only.** No backup was taken, no restore was rehearsed, and neither Supabase project was queried or changed during this assessment.
+**Phase 4B Stage 1 inventory, updated with later recovery evidence.**
 
 This document records what must be recovered, what Supabase itself backs up, and what cannot be reconstructed from the repository alone. The proposed design is in [backup architecture](backup-architecture.md).
 
-A database dump is not a Pokkisham backup. A backup is successful only after its integrity is checked and a restore has been demonstrated. That demonstration has not been done yet.
+A database dump is not a Pokkisham backup. A local synthetic restore rehearsal has been completed. Operational recovery approval remains pending. Pokkisham is not production-ready and is not operationally recoverable.
+
+## Current evidence
+
+The Phase 4C local rehearsal restored a development snapshot into an isolated local Supabase stack:
+
+- 11 Auth users
+- 1 MFA factor
+- 19 families
+- 47 members
+- 12 documents
+- 38 versions
+- 10 migrations
+- 18 Storage objects
+- All 18 Storage checksums matched
+
+Still unproven or pending:
+
+- Original-password authentication remains unproven
+- The 24-hour RPO remains unproven
+- Production recovery remains untested
+- No known-good two-copy operational backup exists
+- Operational recovery approval remains pending
+
+The Stage 1 inventory below remains the recovery checklist. Its original “not done yet” statements describe the project at Stage 1, not the current evidence.
 
 ## Scope and sources
 
@@ -41,16 +65,16 @@ Production project `ccvjxewrqtdzeafyslqu` was not accessed. Development project 
 
 ## Current recovery posture
 
-| Item                               | Status                                                                               |
-| ---------------------------------- | ------------------------------------------------------------------------------------ |
-| Application migrations             | In Git. Rebuild schema, RLS, functions, triggers, and the private `documents` bucket |
-| Edge Function source               | In Git. Must be redeployed after a restore                                           |
-| Hosted Auth dashboard settings     | Not in migrations. Must be reapplied by hand                                         |
-| Database data, including Auth rows | Not backed up by Pokkisham                                                           |
-| Storage file bytes                 | Not backed up by Pokkisham                                                           |
-| Automated Supabase backups         | Not available on the Free plan                                                       |
-| Tested restore                     | Not done                                                                             |
-| Real family data                   | None stored                                                                          |
+| Item                               | Status                                                                                        |
+| ---------------------------------- | --------------------------------------------------------------------------------------------- |
+| Application migrations             | In Git. Rebuild schema, RLS, functions, triggers, and the private `documents` bucket          |
+| Edge Function source               | In Git. Must be redeployed after a restore                                                    |
+| Hosted Auth dashboard settings     | Not in migrations. Must be reapplied by hand                                                  |
+| Database data, including Auth rows | Stage 1: not backed up. Encrypted dumps now exist in design; no operational known-good backup |
+| Storage file bytes                 | Stage 1: not backed up. Local rehearsal restored 18 objects with matching checksums           |
+| Automated Supabase backups         | Not available on the Free plan                                                                |
+| Tested restore                     | Local synthetic rehearsal completed. Operational restore not approved                         |
+| Real family data                   | None stored                                                                                   |
 
 The security model already lists “a backup job and a restore rehearsed end to end” as required before real data.
 
@@ -226,8 +250,10 @@ A restore is not complete until all of the following are true in an isolated rec
 6. Authorized download works. Unauthorized download fails. The bucket remains private.
 7. Audit logging still writes.
 
-Until that rehearsal succeeds, Pokkisham must not be treated as recoverable.
+The local rehearsal demonstrated items 1, 2, 3, 5, and 6 for the synthetic development snapshot. Item 4 remains limited: password hashes and one restored TOTP factor were demonstrated, but original-password authentication remains unproven. Item 7, audit logging after restore, remains untested.
 
-## Stage 2 status
+Until operational recovery is approved, Pokkisham must not be treated as operationally recoverable.
 
-Stage 2 implemented Option A: development-only encrypted logical dumps, a separate Storage copy, SHA-256 manifests, and retention. Restore is still outstanding. See [backup architecture](backup-architecture.md) and the [runbook](disaster-recovery-runbook.md). A backup is still not proven recoverable until a restore rehearsal succeeds.
+## Current status
+
+Option A is implemented for development-only encrypted logical dumps, a separate Storage copy, SHA-256 manifests, and retention. A local synthetic restore rehearsal has been completed. No known-good two-copy operational backup exists. See [backup architecture](backup-architecture.md), the [runbook](disaster-recovery-runbook.md), and the [local rehearsal](local-disaster-recovery-rehearsal.md).

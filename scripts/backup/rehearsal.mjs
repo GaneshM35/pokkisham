@@ -1,14 +1,13 @@
-import {
-  chmodSync,
-  copyFileSync,
-  existsSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createTar } from './archive.mjs';
+import {
+  removePlaintext,
+  restrictPlaintextTree,
+  sweepAbandonedPlaintext,
+  trackPlaintext,
+  untrackPlaintext,
+} from './cleanup.mjs';
 import { DEFAULT_PRIMARY_DIR, DEFAULT_REHEARSAL_DIR, REQUIRED_DUMP_FILES } from './constants.mjs';
 import { encryptFile } from './crypto.mjs';
 import { BackupError } from './errors.mjs';
@@ -51,10 +50,6 @@ async function hashDumpFiles(workDir) {
   return files;
 }
 
-function cleanDir(dir) {
-  if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
-}
-
 function assertRehearsalDir(rehearsalDir, primaryDir) {
   if (!rehearsalDir) throw new BackupError('Rehearsal directory is missing.');
   if (isInside(rehearsalDir, primaryDir) || isInside(primaryDir, rehearsalDir)) {
@@ -80,6 +75,7 @@ export async function createRehearsalBackup(options) {
     keyFile,
     adapters,
     now = () => new Date(),
+    cleanup = removePlaintext,
   } = options;
 
   if (!rehearsalOnly) {
@@ -91,11 +87,16 @@ export async function createRehearsalBackup(options) {
   ensurePrivateDir(rehearsalDir);
   assertKeySeparated(keyFile, [rehearsalDir, primaryDir]);
 
-  const backupId = backupIdFrom(now());
   const workRoot = path.join(rehearsalDir, '.work');
-  if (existsSync(workRoot)) rmSync(workRoot, { recursive: true, force: true });
+  sweepAbandonedPlaintext({ workRoots: [workRoot] });
+
+  const backupId = backupIdFrom(now());
   const workDir = path.join(workRoot, backupId);
   ensurePrivateDir(workDir);
+  trackPlaintext(workRoot);
+
+  const archive = path.join(rehearsalDir, 'development', `${backupId}.tar.age`);
+  const metaPath = path.join(rehearsalDir, 'development', `${backupId}.meta.json`);
 
   try {
     info(`Rehearsal ${backupId}: reading development inventory.`);
@@ -120,7 +121,9 @@ export async function createRehearsalBackup(options) {
     const downloadDir = await adapters.copyStorageObjects(ref, workDir);
     const downloaded = adapters.listDownloadedObjects(downloadDir);
     placeStorageFiles(workDir, downloaded);
-    cleanDir(downloadDir);
+    cleanup(downloadDir);
+
+    restrictPlaintextTree(workDir);
 
     const after = await adapters.readInventory(ref);
     const beforePaths = (before.objects ?? []).map((object) => object.path).join('\n');
@@ -173,12 +176,11 @@ export async function createRehearsalBackup(options) {
 
     const tarFile = path.join(workRoot, `${backupId}.tar`);
     createTar(workDir, tarFile);
-    const archive = path.join(rehearsalDir, 'development', `${backupId}.tar.age`);
     ensurePrivateDir(path.dirname(archive));
     encryptFile(tarFile, archive, keyFile);
-    rmSync(tarFile, { force: true });
+    cleanup(tarFile);
 
-    await verifyEncryptedBackup({ archive, keyFile });
+    await verifyEncryptedBackup({ archive, keyFile, cleanup });
     const archiveSha256 = await sha256File(archive);
     const archiveBytes = statSync(archive).size;
     const meta = {
@@ -194,22 +196,35 @@ export async function createRehearsalBackup(options) {
       authUsers: Number(after.authUsers),
       mfaFactors: Number(after.mfaFactors),
     };
-    writeJson(path.join(rehearsalDir, 'development', `${backupId}.meta.json`), meta);
+
+    cleanup(workRoot);
+    untrackPlaintext(workRoot);
+    writeJson(metaPath, meta);
 
     const operationalKnownGood = backupPaths(primaryDir, backupId).knownGood;
     if (existsSync(operationalKnownGood)) {
       throw new BackupError('Rehearsal backup refused to touch an operational known-good marker.');
     }
 
-    cleanDir(workDir);
     info(
       `Rehearsal backup ${backupId} verified. Status: rehearsal-only. Objects: ${objects.length}. Archive bytes: ${archiveBytes}.`,
     );
     return { ...meta, archive };
   } catch (error) {
-    cleanDir(workDir);
+    let cleanupError = null;
+    try {
+      cleanup(workRoot);
+      untrackPlaintext(workRoot);
+    } catch (caught) {
+      cleanupError =
+        caught instanceof BackupError
+          ? caught
+          : new BackupError('Plaintext cleanup failed. The backup cannot be marked successful.');
+    }
+    if (!existsSync(metaPath) && existsSync(archive)) {
+      rmSync(archive, { force: true });
+    }
+    if (cleanupError) throw cleanupError;
     throw error instanceof BackupError ? error : new BackupError(error.message);
-  } finally {
-    if (existsSync(workRoot) && readdirSync(workRoot).length === 0) cleanDir(workRoot);
   }
 }

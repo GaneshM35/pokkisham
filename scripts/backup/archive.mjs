@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync } from 'node:fs';
 import { BackupError } from './errors.mjs';
+import { restrictPlaintextTree } from './cleanup.mjs';
 
 export function createTar(sourceDir, tarFile) {
   const result = spawnSync('tar', ['-cf', tarFile, '-C', sourceDir, '.'], {
@@ -23,4 +24,5 @@ export function extractTar(tarFile, destDir) {
   if (result.status !== 0) {
     throw new BackupError('Could not extract the backup archive.');
   }
+  restrictPlaintextTree(destDir);
 }

@@ -1,15 +1,43 @@
 #!/usr/bin/env node
 /**
  * Verifies a local rehearsal restore. Prints counts and pass/fail only.
+ * Storage checksums are required whenever objects exist.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
-import { DOCUMENT_BUCKET } from './backup/constants.mjs';
+import { installPlaintextCleanupHandlers, sweepAbandonedPlaintext } from './backup/cleanup.mjs';
+import { DEFAULT_KEY_FILE, DEFAULT_REHEARSAL_DIR, DOCUMENT_BUCKET } from './backup/constants.mjs';
 import { BackupError } from './backup/errors.mjs';
 import { info } from './backup/log.mjs';
+import { verifyEncryptedBackup } from './backup/pipeline.mjs';
 import { localCredentials } from './restore-local.mjs';
+import { requireManifestForStorage } from './backup/verify.mjs';
+
+function parseArgs(argv) {
+  let archive;
+  let keyFile = process.env.POKKISHAM_BACKUP_KEY_FILE || DEFAULT_KEY_FILE;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--archive') archive = argv[++i];
+    else if (arg.startsWith('--archive=')) archive = arg.slice('--archive='.length);
+    else if (arg === '--key-file') keyFile = argv[++i];
+    else throw new BackupError(`Unknown argument "${arg}".`);
+  }
+  return { archive, keyFile };
+}
+
+function latestArchive() {
+  const dir = path.join(DEFAULT_REHEARSAL_DIR, 'development');
+  if (!existsSync(dir)) throw new BackupError('No rehearsal backup directory exists.');
+  const archives = readdirSync(dir)
+    .filter((name) => name.endsWith('.tar.age'))
+    .sort();
+  if (archives.length === 0) throw new BackupError('No rehearsal archive exists.');
+  return path.join(dir, archives[archives.length - 1]);
+}
 
 function dbContainer() {
   const result = spawnSync('docker', ['ps', '--format', '{{.Names}}'], { encoding: 'utf8' });
@@ -47,6 +75,15 @@ function queryJson(sql) {
   return text ? JSON.parse(text) : null;
 }
 
+export async function loadRehearsalManifest({ archive, keyFile } = {}) {
+  const targetArchive = archive || latestArchive();
+  if (!existsSync(targetArchive)) throw new BackupError('Rehearsal archive is missing.');
+  return verifyEncryptedBackup({
+    archive: targetArchive,
+    keyFile: keyFile || DEFAULT_KEY_FILE,
+  });
+}
+
 export async function verifyLocalRestore(expected) {
   const counts = queryJson(`
     select json_build_object(
@@ -69,9 +106,19 @@ export async function verifyLocalRestore(expected) {
       ),
       'passwordHashes', (
         select count(*) from auth.users where encrypted_password is not null and encrypted_password <> ''
+      ),
+      'objectPaths', (
+        select coalesce(json_agg(name order by name), '[]'::json)
+        from storage.objects
+        where bucket_id = '${DOCUMENT_BUCKET}'
       )
     );
   `);
+
+  requireManifestForStorage(expected, counts.storageObjects);
+  if (counts.storageObjects > 0 && (!expected.objects || expected.objects.length === 0)) {
+    throw new BackupError('Storage objects exist, so checksum verification cannot be skipped.');
+  }
 
   const failures = [];
   if (expected?.counts) {
@@ -100,8 +147,20 @@ export async function verifyLocalRestore(expected) {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const restoredPaths = new Set(counts.objectPaths ?? []);
+  const expectedPaths = new Set((expected.objects ?? []).map((object) => object.path));
+  for (const objectPath of expectedPaths) {
+    if (!restoredPaths.has(objectPath)) failures.push('missing restored object');
+  }
+  for (const objectPath of restoredPaths) {
+    if (!expectedPaths.has(objectPath)) failures.push('unexpected restored object');
+  }
+
   let checksumMatches = 0;
-  const objects = expected?.objects ?? [];
+  const objects = expected.objects ?? [];
+  if (counts.storageObjects > 0 && objects.length === 0) {
+    failures.push('missing object checksums');
+  }
   for (const object of objects) {
     const downloaded = await admin.storage.from(DOCUMENT_BUCKET).download(object.path);
     if (downloaded.error || !downloaded.data) {
@@ -110,11 +169,18 @@ export async function verifyLocalRestore(expected) {
     }
     const bytes = Buffer.from(await downloaded.data.arrayBuffer());
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    if (bytes.length !== object.size || sha256 !== object.sha256) {
+    if (bytes.length !== object.size) {
+      failures.push('object size');
+      break;
+    }
+    if (sha256 !== object.sha256) {
       failures.push('object checksum');
       break;
     }
     checksumMatches += 1;
+  }
+  if (objects.length > 0 && checksumMatches !== objects.length) {
+    failures.push('incomplete object checksums');
   }
 
   if (objects[0]) {
@@ -136,7 +202,11 @@ export async function verifyLocalRestore(expected) {
 }
 
 async function main() {
-  await verifyLocalRestore();
+  installPlaintextCleanupHandlers();
+  sweepAbandonedPlaintext();
+  const args = parseArgs(process.argv.slice(2));
+  const manifest = await loadRehearsalManifest(args);
+  await verifyLocalRestore(manifest);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

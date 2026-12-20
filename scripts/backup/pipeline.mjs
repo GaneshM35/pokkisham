@@ -4,15 +4,20 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readdirSync,
   readFileSync,
-  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createTar, extractTar } from './archive.mjs';
+import {
+  removePlaintext,
+  restrictPlaintextTree,
+  sweepAbandonedPlaintext,
+  trackPlaintext,
+  untrackPlaintext,
+} from './cleanup.mjs';
 import { REQUIRED_DUMP_FILES } from './constants.mjs';
 import { decryptFile, encryptFile } from './crypto.mjs';
 import { BackupError } from './errors.mjs';
@@ -55,23 +60,56 @@ async function hashDumpFiles(workDir) {
   return files;
 }
 
-function cleanDir(dir) {
-  if (dir && existsSync(dir)) rmSync(dir, { recursive: true, force: true });
+function discardUnreplicatedArchive(primaryDir, backupId) {
+  const primary = backupPaths(primaryDir, backupId);
+  if (existsSync(primary.meta)) {
+    try {
+      const meta = JSON.parse(readFileSync(primary.meta, 'utf8'));
+      if (meta.status === 'good') return;
+    } catch {
+      // Unreadable metadata is not treated as a successful backup.
+    }
+  }
+  if (existsSync(primary.knownGood)) {
+    try {
+      const known = JSON.parse(readFileSync(primary.knownGood, 'utf8'));
+      if (known.backupId === backupId) return;
+    } catch {
+      // Leave recovery material in place if the known-good marker cannot be read.
+    }
+  }
+  if (existsSync(primary.archive) || existsSync(primary.meta)) {
+    removeBackup(primaryDir, backupId);
+  }
 }
 
-export async function verifyEncryptedBackup({ archive, keyFile }) {
+export async function verifyEncryptedBackup({ archive, keyFile, cleanup = removePlaintext }) {
+  sweepAbandonedPlaintext();
   const temp = mkdtempSync(path.join(tmpdir(), 'pokkisham-backup-verify-'));
   chmodSync(temp, 0o700);
+  trackPlaintext(temp);
   const tarFile = path.join(temp, 'backup.tar');
   const extracted = path.join(temp, 'extracted');
   mkdirSync(extracted, { mode: 0o700 });
+  let manifest;
+  let failure;
   try {
     decryptFile(archive, tarFile, keyFile);
     extractTar(tarFile, extracted);
-    return await verifyManifest(extracted);
-  } finally {
-    cleanDir(temp);
+    manifest = await verifyManifest(extracted);
+  } catch (error) {
+    failure = error;
   }
+  try {
+    cleanup(temp);
+    untrackPlaintext(temp);
+  } catch (error) {
+    throw error instanceof BackupError
+      ? error
+      : new BackupError('Plaintext cleanup failed. The backup cannot be marked successful.');
+  }
+  if (failure) throw failure;
+  return manifest;
 }
 
 export async function applyRetention(primaryDir, secondaryDir, knownGoodId) {
@@ -108,6 +146,7 @@ export async function createBackup(options) {
     adapters,
     now = () => new Date(),
     interruptAfter = null,
+    cleanup = removePlaintext,
   } = options;
 
   const ref = resolveBackupTarget(target, options.targets);
@@ -115,11 +154,13 @@ export async function createBackup(options) {
   assertKeySeparated(keyFile, [primaryDir, secondaryDir].filter(Boolean));
   assertSecondaryReady(primaryDir, secondaryDir, allowSameDeviceSecondary);
 
-  const backupId = backupIdFrom(now());
   const workRoot = path.join(primaryDir, '.work');
-  if (existsSync(workRoot)) rmSync(workRoot, { recursive: true, force: true });
+  sweepAbandonedPlaintext({ workRoots: [workRoot] });
+
+  const backupId = backupIdFrom(now());
   const workDir = path.join(workRoot, backupId);
   ensurePrivateDir(workDir);
+  trackPlaintext(workRoot);
 
   const step = (name) => {
     if (interruptAfter === name) {
@@ -154,8 +195,10 @@ export async function createBackup(options) {
     const downloadDir = await adapters.copyStorageObjects(ref, workDir);
     const downloaded = adapters.listDownloadedObjects(downloadDir);
     placeStorageFiles(workDir, downloaded);
-    cleanDir(downloadDir);
+    cleanup(downloadDir);
     step('storage-bytes');
+
+    restrictPlaintextTree(workDir);
 
     const after = await adapters.readInventory(ref);
     const beforePaths = (before.objects ?? []).map((object) => object.path).join('\n');
@@ -211,13 +254,16 @@ export async function createBackup(options) {
     const primary = backupPaths(primaryDir, backupId);
     ensurePrivateDir(primary.dir);
     encryptFile(tarFile, primary.archive, keyFile);
-    rmSync(tarFile, { force: true });
+    cleanup(tarFile);
     step('encrypted');
 
-    await verifyEncryptedBackup({ archive: primary.archive, keyFile });
+    await verifyEncryptedBackup({ archive: primary.archive, keyFile, cleanup });
     const archiveSha256 = await sha256File(primary.archive);
     const archiveBytes = statSync(primary.archive).size;
     step('decrypt-verified');
+
+    cleanup(workRoot);
+    untrackPlaintext(workRoot);
 
     const meta = {
       backupId,
@@ -243,31 +289,22 @@ export async function createBackup(options) {
       verifiedAt: new Date().toISOString(),
     });
 
-    cleanDir(workDir);
     await applyRetention(primaryDir, secondaryDir, backupId);
     info(
       `Backup ${backupId} verified. Objects: ${objects.length}. Archive bytes: ${archiveBytes}.`,
     );
     return meta;
   } catch (error) {
-    cleanDir(workDir);
-    const primary = backupPaths(primaryDir, backupId);
-    if (existsSync(primary.meta)) {
-      try {
-        const meta = JSON.parse(readFileSync(primary.meta, 'utf8'));
-        if (meta.status !== 'good') {
-          rmSync(primary.archive, { force: true });
-          rmSync(primary.meta, { force: true });
-        }
-      } catch {
-        rmSync(primary.archive, { force: true });
-        rmSync(primary.meta, { force: true });
-      }
-    } else {
-      rmSync(primary.archive, { force: true });
+    try {
+      cleanup(workRoot);
+      untrackPlaintext(workRoot);
+    } catch (cleanupError) {
+      discardUnreplicatedArchive(primaryDir, backupId);
+      throw cleanupError instanceof BackupError
+        ? cleanupError
+        : new BackupError('Plaintext cleanup failed. The backup cannot be marked successful.');
     }
+    discardUnreplicatedArchive(primaryDir, backupId);
     throw error instanceof BackupError ? error : new BackupError(error.message);
-  } finally {
-    if (existsSync(workRoot) && readdirSync(workRoot).length === 0) cleanDir(workRoot);
   }
 }

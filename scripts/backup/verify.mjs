@@ -5,6 +5,8 @@ import { BackupError } from './errors.mjs';
 import { sha256File } from './hash.mjs';
 import { countCopyRows } from './sql.mjs';
 
+const SHA256_HEX = /^[0-9a-f]{64}$/i;
+
 function walk(dir, prefix = '') {
   if (!existsSync(dir)) return [];
   const found = [];
@@ -15,6 +17,58 @@ function walk(dir, prefix = '') {
     else if (entry.isFile()) found.push(rel);
   }
   return found;
+}
+
+function isObjectRecord(object) {
+  return (
+    object &&
+    typeof object === 'object' &&
+    typeof object.path === 'string' &&
+    object.path.length > 0 &&
+    Number.isFinite(Number(object.size)) &&
+    typeof object.sha256 === 'string' &&
+    SHA256_HEX.test(object.sha256)
+  );
+}
+
+export function readBackupManifest(workDir) {
+  const manifestPath = path.join(workDir, 'manifest.json');
+  if (!existsSync(manifestPath)) throw new BackupError('Backup manifest is missing.');
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  } catch {
+    throw new BackupError('Backup manifest is malformed.');
+  }
+  if (!manifest || typeof manifest !== 'object' || Array.isArray(manifest)) {
+    throw new BackupError('Backup manifest is malformed.');
+  }
+  if (!Array.isArray(manifest.files) || !Array.isArray(manifest.objects)) {
+    throw new BackupError('Backup manifest is malformed.');
+  }
+  return manifest;
+}
+
+export function requireManifestForStorage(manifest, storageObjectCount = 0) {
+  if (!manifest || typeof manifest !== 'object' || !Array.isArray(manifest.objects)) {
+    throw new BackupError('A valid backup manifest is required whenever Storage objects exist.');
+  }
+  if (storageObjectCount > 0 && manifest.objects.length === 0) {
+    throw new BackupError('Storage objects exist, but the manifest lists none.');
+  }
+  if (
+    manifest.counts &&
+    Number.isFinite(Number(manifest.counts.storageObjects)) &&
+    Number(manifest.counts.storageObjects) !== manifest.objects.length
+  ) {
+    throw new BackupError('Manifest Storage object count does not match the object list.');
+  }
+  for (const object of manifest.objects) {
+    if (!isObjectRecord(object)) {
+      throw new BackupError('Backup manifest is malformed.');
+    }
+  }
+  return manifest;
 }
 
 export function verifyDumpFiles(workDir, inventory) {
@@ -118,16 +172,38 @@ export async function verifyStorageCopy(workDir, inventory, downloaded) {
 
   const copied = walk(path.join(workDir, 'storage', 'documents'));
   if (copied.length !== records.length) {
-    throw new BackupError('Storage backup file count does not match the manifest.');
+    throw new BackupError('Storage backup file count does not match the inventory.');
+  }
+  const copiedSet = new Set(copied);
+  for (const objectPath of expected.keys()) {
+    if (!copiedSet.has(objectPath)) {
+      throw new BackupError('A Storage object listed in metadata is missing from the backup.');
+    }
+  }
+  for (const objectPath of copied) {
+    if (!expected.has(objectPath)) {
+      throw new BackupError('Storage backup contains an unexpected object.');
+    }
   }
   return records;
 }
 
 export async function verifyManifest(workDir) {
-  const manifestPath = path.join(workDir, 'manifest.json');
-  if (!existsSync(manifestPath)) throw new BackupError('Backup manifest is missing.');
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-  for (const file of manifest.files ?? []) {
+  const manifest = readBackupManifest(workDir);
+  requireManifestForStorage(manifest, manifest.objects.length);
+
+  const allowedRootFiles = new Set([...REQUIRED_DUMP_FILES, 'manifest.json']);
+  for (const file of walk(workDir)) {
+    if (file.startsWith('storage/documents/')) continue;
+    if (!allowedRootFiles.has(file)) {
+      throw new BackupError('Backup contains an unexpected file.');
+    }
+  }
+
+  for (const file of manifest.files) {
+    if (!file?.path || !Number.isFinite(Number(file.size)) || !SHA256_HEX.test(file.sha256 || '')) {
+      throw new BackupError('Backup manifest is malformed.');
+    }
     const full = path.join(workDir, file.path);
     if (!existsSync(full)) throw new BackupError('Manifest lists a missing backup file.');
     const size = statSync(full).size;
@@ -136,13 +212,38 @@ export async function verifyManifest(workDir) {
       throw new BackupError('Backup file checksum does not match the manifest.');
     }
   }
-  for (const object of manifest.objects ?? []) {
+
+  const listedFiles = new Set(manifest.files.map((file) => file.path));
+  for (const required of REQUIRED_DUMP_FILES) {
+    if (!listedFiles.has(required)) {
+      throw new BackupError('Backup manifest is missing a required dump file.');
+    }
+  }
+
+  const copied = walk(path.join(workDir, 'storage', 'documents'));
+  if (copied.length > 0) {
+    requireManifestForStorage(manifest, copied.length);
+  }
+  if (copied.length !== manifest.objects.length) {
+    throw new BackupError('Storage object count does not match the manifest.');
+  }
+
+  const expected = new Map(manifest.objects.map((object) => [object.path, object]));
+  for (const object of manifest.objects) {
     const full = path.join(workDir, 'storage', 'documents', object.path);
     if (!existsSync(full)) throw new BackupError('Manifest lists a missing Storage object.');
     const size = statSync(full).size;
     const sha256 = await sha256File(full);
-    if (size !== object.size || sha256 !== object.sha256) {
+    if (size !== object.size) {
+      throw new BackupError('Storage object size does not match the manifest.');
+    }
+    if (sha256 !== object.sha256) {
       throw new BackupError('Storage object checksum does not match the manifest.');
+    }
+  }
+  for (const objectPath of copied) {
+    if (!expected.has(objectPath)) {
+      throw new BackupError('Backup contains an unexpected Storage object.');
     }
   }
   return manifest;

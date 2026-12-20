@@ -1,18 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { repoRoot } from '../supabase-targets.mjs';
 import { DOCUMENT_BUCKET } from './constants.mjs';
 import { BackupError } from './errors.mjs';
+import { removePlaintext, trackPlaintext, untrackPlaintext } from './cleanup.mjs';
 import { sanitize } from './log.mjs';
 import { assertNotBlockedRef } from './target.mjs';
 
@@ -77,6 +70,7 @@ export function dumpStorageMetadata(ref, workDir) {
 export function queryJson(ref, sql) {
   assertNotBlockedRef(ref);
   const dir = mkdtempSync(path.join(tmpdir(), 'pokkisham-backup-sql-'));
+  trackPlaintext(dir);
   const file = path.join(dir, 'query.sql');
   writeFileSync(file, sql, { mode: 0o600 });
   try {
@@ -97,7 +91,8 @@ export function queryJson(ref, sql) {
     const parsed = JSON.parse(stdout.slice(start));
     return Array.isArray(parsed) ? parsed : (parsed.rows ?? []);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    removePlaintext(dir);
+    untrackPlaintext(dir);
   }
 }
 

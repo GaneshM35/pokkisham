@@ -14,46 +14,46 @@ Pokkisham is not yet operationally recoverable. No two-copy operational backup e
 
 ## Evidence classification
 
-| Claim | Classification | Evidence |
-| --- | --- | --- |
-| 11 Auth users restored | Demonstrated | Rehearsal report, archive metadata, current local count |
-| 1 MFA factor restored | Demonstrated at restore time | Rehearsal report and restore verification |
-| Restored TOTP secret completed verification | Demonstrated | Local Auth rehearsal produced AAL2 from the restored factor |
-| Original-password sign-in | Untested | Plaintext passwords were unknown; hashes only were confirmed |
-| Sign-in after local password reset | Partially demonstrated | Local rehearsal reset passwords, then signed in |
-| 19 families, 47 members | Demonstrated | Rehearsal report and current local count |
-| 12 documents, 38 versions | Demonstrated | Rehearsal report and current local count |
-| 10 migration versions | Demonstrated | Rehearsal report and current local count |
-| 18 Storage objects and 18 matching checksums | Demonstrated | Restore verification against the rehearsal manifest |
-| RLS remained enabled; bucket remained private | Demonstrated locally | Restore verification and authorization checks |
-| Authorized download after MFA | Partially demonstrated | Download succeeded only after a local TOTP enrollment for a document member |
-| Audit logging still writes after restore | Untested | Required by the assessment; not recorded in the rehearsal |
-| Production recovery | Untested | Production was not contacted |
-| 24-hour RPO | Not demonstrated | No operational daily backup schedule was proven |
-| Two-copy operational backup | Pending | No known-good operational backup exists |
-| Key recovery from offline media | Pending | Key exists on this Mac; offline copy was not proven |
+| Claim                                         | Classification               | Evidence                                                                    |
+| --------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------- |
+| 11 Auth users restored                        | Demonstrated                 | Rehearsal report, archive metadata, current local count                     |
+| 1 MFA factor restored                         | Demonstrated at restore time | Rehearsal report and restore verification                                   |
+| Restored TOTP secret completed verification   | Demonstrated                 | Local Auth rehearsal produced AAL2 from the restored factor                 |
+| Original-password sign-in                     | Untested                     | Plaintext passwords were unknown; hashes only were confirmed                |
+| Sign-in after local password reset            | Partially demonstrated       | Local rehearsal reset passwords, then signed in                             |
+| 19 families, 47 members                       | Demonstrated                 | Rehearsal report and current local count                                    |
+| 12 documents, 38 versions                     | Demonstrated                 | Rehearsal report and current local count                                    |
+| 10 migration versions                         | Demonstrated                 | Rehearsal report and current local count                                    |
+| 18 Storage objects and 18 matching checksums  | Demonstrated                 | Restore verification against the rehearsal manifest                         |
+| RLS remained enabled; bucket remained private | Demonstrated locally         | Restore verification and authorization checks                               |
+| Authorized download after MFA                 | Partially demonstrated       | Download succeeded only after a local TOTP enrollment for a document member |
+| Audit logging still writes after restore      | Untested                     | Required by the assessment; not recorded in the rehearsal                   |
+| Production recovery                           | Untested                     | Production was not contacted                                                |
+| 24-hour RPO                                   | Not demonstrated             | No operational daily backup schedule was proven                             |
+| Two-copy operational backup                   | Pending                      | No known-good operational backup exists                                     |
+| Key recovery from offline media               | Pending                      | Key exists on this Mac; offline copy was not proven                         |
 
 Current local state after the Auth rehearsal is not identical to the restore snapshot: the local database now has 2 verified TOTP factors because the download test enrolled a second factor. That later mutation does not change the restore result of 1 factor.
 
 ## Verification checklist
 
-| # | Requirement | Result |
-| --- | --- | --- |
-| 1 | Production backup and restore operations are explicitly blocked | Pass. Backup target resolution refuses every target except development and locks the Tokyo development ref. Restore accepts only the local database URL. |
-| 2 | Development backup requires explicit target selection | Pass. Missing `--target` fails closed. |
-| 3 | Rehearsal-only backups cannot be mistaken for operational backups | Pass with conditions. Rehearsal archives use a separate directory, `status: rehearsal-only`, and `operational: false`. Operator docs still mix Stage 2 and Phase 4C language. |
-| 4 | Encryption happens before backup storage | Pass. Plaintext is written to a private work directory, then `age` encrypts the archive before it is stored as `.tar.age`. |
-| 5 | Encryption keys are never included in archives | Pass, based on code path. The tar is built from the work directory only. The key lives outside the repository and backup directories, mode 600. |
-| 6 | Database and Auth recovery procedures are accurately documented | Fail for operator docs. The rehearsal report is accurate. The runbook, architecture note, and assessment still say restore and MFA recovery are unproven. |
-| 7 | Storage objects are independently backed up and verified | Pass. Object bytes are copied separately from database metadata and hashed. |
-| 8 | SHA-256 manifests detect missing, unexpected, and corrupted objects | Pass at backup time. Restore verification detects missing or corrupted objects when a manifest is supplied. The published `rehearsal:verify` command does not load that manifest. Decrypted-archive verification does not reject unexpected extra files. |
-| 9 | Retention cannot delete the last known-good backup | Pass in code. Retention ignores non-`good` backups and always keeps the known-good id. No operational known-good backup currently exists, so this has not been exercised on real archives. |
-| 10 | External secondary-copy verification checks separate physical storage | Partial. Operational backup requires a secondary directory on a different `st_dev`. A same-disk path was refused. No external drive was available, and no operational secondary copy was created. |
-| 11 | Interrupted operations do not leave misleading successful status | Pass with conditions. Interrupted operational backups are not marked known-good. Interrupted local restore leaves an incomplete local database and does not claim success. Failed or interrupted runs can still leave plaintext working files. |
-| 12 | Restoration does not silently weaken RLS or Storage privacy | Pass for the local rehearsal. RLS remained enabled and the bucket remained private. Restore does not run those checks automatically. |
-| 13 | MFA recovery instructions reflect the demonstrated results | Fail for the runbook. The rehearsal report correctly limits the MFA claim. The runbook still says MFA recovery has not been demonstrated. |
-| 14 | Password reset and user recovery limitations are documented | Pass in the rehearsal report. Incomplete in the runbook. |
-| 15 | No secrets or sensitive document contents appear in logs | Pass with conditions. Normal progress logs print counts only. Restore SQL failures can print schema object names. An uncaught Auth JSON parse error could print query output. |
+| #   | Requirement                                                           | Result                                                                                                                                                                                                                                                   |
+| --- | --------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Production backup and restore operations are explicitly blocked       | Pass. Backup target resolution refuses every target except development and locks the Tokyo development ref. Restore accepts only the local database URL.                                                                                                 |
+| 2   | Development backup requires explicit target selection                 | Pass. Missing `--target` fails closed.                                                                                                                                                                                                                   |
+| 3   | Rehearsal-only backups cannot be mistaken for operational backups     | Pass with conditions. Rehearsal archives use a separate directory, `status: rehearsal-only`, and `operational: false`. Operator docs still mix Stage 2 and Phase 4C language.                                                                            |
+| 4   | Encryption happens before backup storage                              | Pass. Plaintext is written to a private work directory, then `age` encrypts the archive before it is stored as `.tar.age`.                                                                                                                               |
+| 5   | Encryption keys are never included in archives                        | Pass, based on code path. The tar is built from the work directory only. The key lives outside the repository and backup directories, mode 600.                                                                                                          |
+| 6   | Database and Auth recovery procedures are accurately documented       | Fail for operator docs. The rehearsal report is accurate. The runbook, architecture note, and assessment still say restore and MFA recovery are unproven.                                                                                                |
+| 7   | Storage objects are independently backed up and verified              | Pass. Object bytes are copied separately from database metadata and hashed.                                                                                                                                                                              |
+| 8   | SHA-256 manifests detect missing, unexpected, and corrupted objects   | Pass at backup time. Restore verification detects missing or corrupted objects when a manifest is supplied. The published `rehearsal:verify` command does not load that manifest. Decrypted-archive verification does not reject unexpected extra files. |
+| 9   | Retention cannot delete the last known-good backup                    | Pass in code. Retention ignores non-`good` backups and always keeps the known-good id. No operational known-good backup currently exists, so this has not been exercised on real archives.                                                               |
+| 10  | External secondary-copy verification checks separate physical storage | Partial. Operational backup requires a secondary directory on a different `st_dev`. A same-disk path was refused. No external drive was available, and no operational secondary copy was created.                                                        |
+| 11  | Interrupted operations do not leave misleading successful status      | Pass with conditions. Interrupted operational backups are not marked known-good. Interrupted local restore leaves an incomplete local database and does not claim success. Failed or interrupted runs can still leave plaintext working files.           |
+| 12  | Restoration does not silently weaken RLS or Storage privacy           | Pass for the local rehearsal. RLS remained enabled and the bucket remained private. Restore does not run those checks automatically.                                                                                                                     |
+| 13  | MFA recovery instructions reflect the demonstrated results            | Fail for the runbook. The rehearsal report correctly limits the MFA claim. The runbook still says MFA recovery has not been demonstrated.                                                                                                                |
+| 14  | Password reset and user recovery limitations are documented           | Pass in the rehearsal report. Incomplete in the runbook.                                                                                                                                                                                                 |
+| 15  | No secrets or sensitive document contents appear in logs              | Pass with conditions. Normal progress logs print counts only. Restore SQL failures can print schema object names. An uncaught Auth JSON parse error could print query output.                                                                            |
 
 ## Critical findings
 

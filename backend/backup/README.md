@@ -11,3 +11,5 @@ Defaults:
   to a directory on a separate external drive.
 
 The key must stay outside the repository and outside both backup directories.
+
+Operational backups still require a secondary copy on a separate disk. Rehearsal archives are not operational backups. Isolated local code tests do not require an external drive.

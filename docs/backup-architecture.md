@@ -1,10 +1,37 @@
 # Backup architecture
 
-**Phase 4B, Stage 2 implemented.** Restore is not implemented yet. See the [disaster-recovery assessment](disaster-recovery-assessment.md) for the Stage 1 inventory and the [runbook](disaster-recovery-runbook.md) for the operator commands.
+**Phase 4B backup design, updated after the Phase 4C local rehearsal and Phase 4D remediation.**
 
-The design goal is a recoverable Pokkisham environment: database, Auth, Storage bytes, migrations, Edge Functions, and the settings that Git cannot rebuild. Stage 2 implements the encrypted backup half of that goal. A backup is not treated as recoverable until Stage 3 and Stage 4 restore it.
+A local synthetic restore rehearsal has been completed. Operational recovery approval remains pending. This system is not production-ready and is not operationally recoverable.
 
-## Stage 2 decision
+See the [disaster-recovery assessment](disaster-recovery-assessment.md), the [runbook](disaster-recovery-runbook.md), the [local rehearsal](local-disaster-recovery-rehearsal.md), and the [final review](final-disaster-recovery-review.md).
+
+The design goal is a recoverable Pokkisham environment: database, Auth, Storage bytes, migrations, Edge Functions, and the settings that Git cannot rebuild. A backup is not treated as operationally recoverable until a two-copy operational backup exists and a restore from that archive has been demonstrated.
+
+## Current evidence
+
+The Phase 4C local rehearsal restored a development snapshot into an isolated local Supabase stack:
+
+- 11 Auth users
+- 1 MFA factor
+- 19 families
+- 47 members
+- 12 documents
+- 38 versions
+- 10 migrations
+- 18 Storage objects
+- All 18 Storage checksums matched
+
+Still unproven or pending:
+
+- Original-password authentication
+- 24-hour RPO
+- Production recovery
+- A known-good two-copy operational backup
+
+Rehearsal archives remain `rehearsal-only` and `operational: false`. They are not operational backups.
+
+## Design
 
 Option A is implemented:
 
@@ -16,6 +43,8 @@ Option A is implemented:
 - No paid provider, no Pro plan, and no PITR
 
 Production project `ccvjxewrqtdzeafyslqu` is blocked. Backup commands accept only `--target development` and only project `twtznzcaqaihjwlwyhqn`.
+
+The two-copy operational backup requirement is unchanged. Rehearsal mode exists only for isolated local restore testing and does not weaken that rule.
 
 ## What one successful backup contains
 
@@ -43,16 +72,18 @@ Ordinary logs print the backup id, object count, and archive size. They do not p
 
 `npm run backup -- --target development` runs these processes in order:
 
-1. Read the development inventory.
-2. Dump the PostgreSQL application database and migration history.
-3. Dump Auth data and the custom Auth trigger.
-4. Dump Storage metadata and document-version-related rows already included in application data.
-5. Copy Storage object bytes.
-6. Compare the inventory before and after the copy. A change fails the backup.
-7. Verify dump markers, COPY counts, object sizes, and SHA-256 checksums.
-8. Encrypt, decrypt, and re-check the manifest.
-9. Copy the encrypted archive to the external drive and compare checksums.
-10. Mark the backup good, then apply retention.
+1. Sweep abandoned plaintext working directories from any previous interrupted run.
+2. Read the development inventory.
+3. Dump the PostgreSQL application database and migration history.
+4. Dump Auth data and the custom Auth trigger.
+5. Dump Storage metadata and document-version-related rows already included in application data.
+6. Copy Storage object bytes.
+7. Compare the inventory before and after the copy. A change fails the backup.
+8. Verify dump markers, COPY counts, object sizes, and SHA-256 checksums.
+9. Encrypt, decrypt, and re-check the manifest, including unexpected objects.
+10. Delete plaintext working files. If that cleanup fails, the backup is not marked successful.
+11. Copy the encrypted archive to the external drive and compare checksums.
+12. Mark the backup good, then apply retention.
 
 A backup is not marked good until every step passes.
 
@@ -64,7 +95,7 @@ Default schema dumps exclude Supabase-managed schemas. That is why Auth data, St
 
 The Auth dump includes password hashes and MFA factor secrets. It is confidential even before encryption, and it is encrypted before storage.
 
-Managed Auth and Storage schema objects that Supabase recreates on a new project are not treated as application schema. Stage 3 will document the restore order.
+Managed Auth and Storage schema objects that Supabase recreates on a new project are not treated as application schema. The local restore order is documented in the runbook.
 
 ## Storage backup
 
@@ -78,8 +109,12 @@ Verification fails if:
 - an available document version has no object
 - a size or SHA-256 value differs from Storage metadata, document history, or the manifest
 - the object list changes during the backup
+- the manifest is missing or malformed
+- an unexpected Storage object or unexpected archive file is present
 
 Rejected or pending versions are copied when their objects still exist. Missing objects for non-available versions are allowed.
+
+Whenever Storage objects exist, verification requires a valid manifest and checks every expected object for presence, size, and SHA-256. Checksum verification cannot be skipped.
 
 ## Encryption and key recovery
 
@@ -94,12 +129,25 @@ After encryption, the archive is decrypted with the stored key and the manifest 
 
 Losing the key makes every encrypted backup unusable.
 
+## Plaintext working files
+
+Plaintext exists only while a backup, verify, or local restore is running:
+
+- Operational work directory: `~/PokkishamBackups/.work`
+- Rehearsal work directory: `~/PokkishamRehearsal/.work`
+- Temporary decrypt directories under the system temp folder
+
+Working directories and files use mode 700 and 600. Successful, failed, and interrupted runs delete those plaintext files. Signal handlers clean tracked plaintext paths when the process can still run cleanup. The next backup, verify, or restore command also sweeps abandoned working directories.
+
+Cleanup deletes files. It does not claim secure erasure on SSDs. Encrypted archives and existing recovery material are preserved. If cleanup fails, the command reports the failure and does not mark the backup successful.
+
 ## Storage locations
 
 | Copy      | Default location                                                       |
 | --------- | ---------------------------------------------------------------------- |
 | Primary   | `~/PokkishamBackups/development/`                                      |
 | Secondary | `POKKISHAM_BACKUP_SECONDARY_DIR` or `backend/backup/config.local.json` |
+| Rehearsal | `~/PokkishamRehearsal/development/`                                    |
 | Key       | `~/.pokkisham/backup-keys/development.agekey`                          |
 
 The secondary directory must exist, must not sit inside the primary directory, and must be on a different disk. If the external drive is absent, the command stops and does not mark a backup good.
@@ -122,7 +170,7 @@ Preferred operating rhythm:
 - Verification immediately after the backup
 - External drive connected for the secondary copy
 
-The Mac does not have to stay on for a manual backup. A missed day misses the 24-hour RPO target. Unattended daily runs without an always-on machine are not reliable. No paid scheduler was added.
+The Mac does not have to stay on for a manual backup. A missed day misses the 24-hour RPO target. Unattended daily runs without an always-on machine are not reliable. No paid scheduler was added. The 24-hour RPO remains unproven because no known-good operational backup schedule has been demonstrated.
 
 Manual fallback:
 
@@ -139,6 +187,7 @@ npm run backup:verify -- --target development
 - Backup directories, archives, and key files are gitignored
 - Service-role keys are not used by the apps
 - Plaintext working files are removed after success, failure, or interrupt
+- Rehearsal archives are never marked operational
 
 ## Costs
 
@@ -150,11 +199,12 @@ npm run backup:verify -- --target development
 
 No paid infrastructure was introduced.
 
-## Not done in Stage 2
+## Not operationally approved
 
-- Restore into a clean environment
-- Demonstrated Auth or MFA recovery
-- Demonstrated Storage restore with original file bytes
-- Measured RPO and RTO
+- No known-good two-copy operational backup exists
+- Original-password authentication remains unproven
+- The 24-hour RPO remains unproven
+- Production recovery remains untested
+- Operational recovery approval remains pending
 
-Those belong to Stages 3 and 4. Do not treat the current backups as proven recoverable until that rehearsal succeeds.
+Do not treat the current system as production-ready or operationally recoverable.

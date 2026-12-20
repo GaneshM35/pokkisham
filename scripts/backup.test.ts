@@ -1,6 +1,7 @@
 import {
   chmodSync,
   copyFileSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -11,7 +12,14 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { generateKey } from './backup/crypto.mjs';
+import { extractTar } from './backup/archive.mjs';
+import {
+  removePlaintext,
+  scrubTrackedPlaintext,
+  sweepAbandonedPlaintext,
+  trackPlaintext,
+} from './backup/cleanup.mjs';
+import { decryptFile, generateKey } from './backup/crypto.mjs';
 import { BackupError } from './backup/errors.mjs';
 import { sha256File } from './backup/hash.mjs';
 import { createBackup, verifyEncryptedBackup } from './backup/pipeline.mjs';
@@ -20,6 +28,7 @@ import { selectRetainedBackups } from './backup/retention.mjs';
 import { backupPaths, readKnownGood } from './backup/store.mjs';
 import { resolveBackupTarget } from './backup/target.mjs';
 import { DEVELOPMENT_PROJECT_REF } from './backup/constants.mjs';
+import { requireManifestForStorage, verifyManifest } from './backup/verify.mjs';
 
 const temps: string[] = [];
 
@@ -338,5 +347,202 @@ describe('retention', () => {
     expect(decision.keep).toContain(backups[39].id);
     expect(decision.remove).not.toContain(knownGoodId);
     expect(decision.keep.length).toBeLessThan(backups.length);
+  });
+});
+
+async function extractArchive(archive: string, keyFile: string) {
+  const dir = tempDir('pokkisham-extract-');
+  const tarFile = path.join(dir, 'backup.tar');
+  const extracted = path.join(dir, 'extracted');
+  mkdirSync(extracted, { mode: 0o700 });
+  decryptFile(archive, tarFile, keyFile);
+  extractTar(tarFile, extracted);
+  return extracted;
+}
+
+describe('plaintext cleanup', () => {
+  it('removes leftover working files after a successful backup and keeps the encrypted archive', async () => {
+    const dirs = await harness();
+    const meta = await createBackup({
+      target: 'development',
+      targets,
+      ...dirs,
+      allowSameDeviceSecondary: true,
+      adapters: syntheticAdapters(),
+      now: () => new Date('2026-12-20T14:00:00Z'),
+    });
+    expect(existsSync(path.join(dirs.primaryDir, '.work'))).toBe(false);
+    expect(existsSync(backupPaths(dirs.primaryDir, meta.backupId).archive)).toBe(true);
+    expect(readKnownGood(dirs.primaryDir)?.backupId).toBe(meta.backupId);
+  });
+
+  it('removes plaintext after a failed or interrupted backup without marking it known-good', async () => {
+    const dirs = await harness();
+    await expect(
+      createBackup({
+        target: 'development',
+        targets,
+        ...dirs,
+        allowSameDeviceSecondary: true,
+        adapters: syntheticAdapters({ missingObject: true }),
+        now: () => new Date('2026-12-20T14:05:00Z'),
+      }),
+    ).rejects.toThrow(/missing/);
+    expect(existsSync(path.join(dirs.primaryDir, '.work'))).toBe(false);
+    expect(readKnownGood(dirs.primaryDir)).toBeNull();
+
+    await expect(
+      createBackup({
+        target: 'development',
+        targets,
+        ...dirs,
+        allowSameDeviceSecondary: true,
+        adapters: syntheticAdapters(),
+        interruptAfter: 'encrypted',
+        now: () => new Date('2026-12-20T14:06:00Z'),
+      }),
+    ).rejects.toThrow(/interrupted/);
+    expect(existsSync(path.join(dirs.primaryDir, '.work'))).toBe(false);
+    expect(existsSync(path.join(dirs.primaryDir, '.work', '20261220T140600Z.tar'))).toBe(false);
+    expect(readKnownGood(dirs.primaryDir)).toBeNull();
+  });
+
+  it('sweeps abandoned work directories on the next run', async () => {
+    const dirs = await harness();
+    const abandoned = path.join(dirs.primaryDir, '.work', 'leftover');
+    mkdirSync(abandoned, { recursive: true, mode: 0o700 });
+    writeFileSync(path.join(abandoned, 'auth-data.sql'), 'plaintext', { mode: 0o600 });
+    writeFileSync(path.join(dirs.primaryDir, '.work', 'leftover.tar'), 'plaintext-tar', {
+      mode: 0o600,
+    });
+    await createBackup({
+      target: 'development',
+      targets,
+      ...dirs,
+      allowSameDeviceSecondary: true,
+      adapters: syntheticAdapters(),
+      now: () => new Date('2026-12-20T14:10:00Z'),
+    });
+    expect(existsSync(path.join(dirs.primaryDir, '.work'))).toBe(false);
+  });
+
+  it('does not mark a backup successful when plaintext cleanup fails', async () => {
+    const dirs = await harness();
+    await expect(
+      createBackup({
+        target: 'development',
+        targets,
+        ...dirs,
+        allowSameDeviceSecondary: true,
+        adapters: syntheticAdapters(),
+        now: () => new Date('2026-12-20T14:15:00Z'),
+        cleanup: (target: string) => {
+          if (target.endsWith('.work')) {
+            throw new BackupError(
+              'Plaintext cleanup failed. The backup cannot be marked successful.',
+            );
+          }
+          removePlaintext(target);
+        },
+      }),
+    ).rejects.toThrow(/cleanup failed/);
+    expect(readKnownGood(dirs.primaryDir)).toBeNull();
+  });
+
+  it('reports cleanup failure and can scrub tracked plaintext paths', () => {
+    const parent = tempDir('pokkisham-cleanup-');
+    const work = path.join(parent, '.work');
+    mkdirSync(work, { mode: 0o700 });
+    writeFileSync(path.join(work, 'auth-data.sql'), 'secret-dump', { mode: 0o600 });
+    chmodSync(parent, 0o500);
+    expect(() => removePlaintext(work)).toThrow(/cleanup failed/);
+    chmodSync(parent, 0o700);
+    trackPlaintext(work);
+    expect(scrubTrackedPlaintext()).toEqual([]);
+    expect(existsSync(work)).toBe(false);
+    sweepAbandonedPlaintext({ workRoots: [path.join(parent, '.work')] });
+  });
+
+  it('cleans rehearsal working files and never writes operational known-good', async () => {
+    const dirs = await harness();
+    const rehearsalDir = tempDir('pokkisham-rehearsal-');
+    await createRehearsalBackup({
+      target: 'development',
+      targets,
+      rehearsalOnly: true,
+      rehearsalDir,
+      primaryDir: dirs.primaryDir,
+      keyFile: dirs.keyFile,
+      adapters: syntheticAdapters(),
+      now: () => new Date('2026-12-20T14:20:00Z'),
+    });
+    expect(existsSync(path.join(rehearsalDir, '.work'))).toBe(false);
+    expect(readKnownGood(dirs.primaryDir)).toBeNull();
+  });
+});
+
+describe('mandatory manifest verification', () => {
+  async function extractedBackup() {
+    const dirs = await harness();
+    const meta = await createRehearsalBackup({
+      target: 'development',
+      targets,
+      rehearsalOnly: true,
+      rehearsalDir: tempDir('pokkisham-rehearsal-'),
+      primaryDir: dirs.primaryDir,
+      keyFile: dirs.keyFile,
+      adapters: syntheticAdapters(),
+      now: () => new Date('2026-12-20T15:00:00Z'),
+    });
+    return extractArchive(meta.archive, dirs.keyFile);
+  }
+
+  it('fails closed when the manifest is missing or malformed', async () => {
+    const missing = tempDir('pokkisham-manifest-missing-');
+    await expect(verifyManifest(missing)).rejects.toThrow(/missing/);
+
+    const malformed = await extractedBackup();
+    writeFileSync(path.join(malformed, 'manifest.json'), '{not-json', { mode: 0o600 });
+    await expect(verifyManifest(malformed)).rejects.toThrow(/malformed/);
+  });
+
+  it('fails when a Storage object is missing, unexpected, the wrong size, or the wrong checksum', async () => {
+    const missing = await extractedBackup();
+    rmSync(path.join(missing, 'storage', 'documents', 'family', 'document', 'version'));
+    await expect(verifyManifest(missing)).rejects.toThrow(/missing|count/);
+
+    const unexpected = await extractedBackup();
+    const extra = path.join(unexpected, 'storage', 'documents', 'family', 'document', 'extra');
+    writeFileSync(extra, '%PDF-unexpected', { mode: 0o600 });
+    await expect(verifyManifest(unexpected)).rejects.toThrow(/unexpected|count/);
+
+    const sized = await extractedBackup();
+    writeFileSync(
+      path.join(sized, 'storage', 'documents', 'family', 'document', 'version'),
+      '%PDF-synthetic-backup-test-changed',
+      { mode: 0o600 },
+    );
+    await expect(verifyManifest(sized)).rejects.toThrow(/size|checksum/);
+
+    const checksum = await extractedBackup();
+    const manifestPath = path.join(checksum, 'manifest.json');
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
+    manifest.objects[0].sha256 = 'a'.repeat(64);
+    writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, { mode: 0o600 });
+    await expect(verifyManifest(checksum)).rejects.toThrow(/checksum/);
+  });
+
+  it('cannot skip Storage checksums when objects exist', () => {
+    expect(() => requireManifestForStorage(undefined, 18)).toThrow(/manifest/);
+    expect(() => requireManifestForStorage({ objects: [] }, 18)).toThrow(/lists none/);
+    expect(() =>
+      requireManifestForStorage(
+        {
+          counts: { storageObjects: 1 },
+          objects: [{ path: 'family/document/version', size: 4, sha256: 'b'.repeat(64) }],
+        },
+        1,
+      ),
+    ).not.toThrow();
   });
 });

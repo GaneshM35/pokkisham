@@ -4,6 +4,16 @@
 
 The rehearsal restored a development snapshot into an isolated local Supabase stack. Hosted development was read only. Production was not contacted. No operational backup was marked good.
 
+Current evidence from that rehearsal:
+
+- 11 Auth users, 1 MFA factor, 19 families, 47 members, 12 documents, 38 versions, 10 migrations, and 18 Storage objects were restored
+- All 18 Storage checksums matched
+- Original-password authentication remains unproven
+- The 24-hour RPO remains unproven
+- Production recovery remains untested
+- No known-good two-copy operational backup exists
+- Operational recovery approval remains pending
+
 ## 1. Environment used
 
 - Operator Mac
@@ -82,6 +92,10 @@ Restored and verified:
 - After a local password reset, a restored user could sign in and received an AAL1 session
 
 Password hashes surviving restore is not the same as proving that every original password still works. That remains unproven.
+
+Existing rehearsal evidence cannot establish original-password authentication without changing credentials. The Auth archive contains hashes, the original plaintext passwords were not available to the restore check, and the rehearsal reset local passwords before sign-in. Hosted development users must not be modified, and credentials in this recovery archive must not be reset.
+
+A later safe test must create new local-only synthetic users with operator-known passwords, restore those users into an isolated local stack, and sign in with the original passwords. That test must not use hosted development users or this rehearsal archive.
 
 ## 6. MFA restoration result
 

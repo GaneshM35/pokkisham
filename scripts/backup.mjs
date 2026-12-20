@@ -8,9 +8,10 @@
  *   node scripts/backup.mjs retain --target development
  *   node scripts/backup.mjs rehearsal --target development --rehearsal-only
  */
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { installPlaintextCleanupHandlers, sweepAbandonedPlaintext } from './backup/cleanup.mjs';
 import { loadBackupConfig } from './backup/config.mjs';
 import { generateKey, publicRecipient, readKeyPresence } from './backup/crypto.mjs';
 import { BackupError } from './backup/errors.mjs';
@@ -75,16 +76,10 @@ async function main() {
 
   resolveBackupTarget(target);
 
-  const scrubPlaintext = () => {
-    rmSync(path.join(config.primaryDir, '.work'), { recursive: true, force: true });
-  };
-  process.on('SIGINT', () => {
-    scrubPlaintext();
-    process.exit(1);
-  });
-  process.on('SIGTERM', () => {
-    scrubPlaintext();
-    process.exit(1);
+  const rehearsalDir = process.env.POKKISHAM_REHEARSAL_DIR || DEFAULT_REHEARSAL_DIR;
+  installPlaintextCleanupHandlers();
+  sweepAbandonedPlaintext({
+    workRoots: [path.join(config.primaryDir, '.work'), path.join(rehearsalDir, '.work')],
   });
 
   if (command === 'create') {
@@ -105,7 +100,7 @@ async function main() {
     await createRehearsalBackup({
       target,
       rehearsalOnly: true,
-      rehearsalDir: process.env.POKKISHAM_REHEARSAL_DIR || DEFAULT_REHEARSAL_DIR,
+      rehearsalDir,
       primaryDir: config.primaryDir,
       keyFile: config.keyFile,
       adapters: liveAdapters,
@@ -120,24 +115,31 @@ async function main() {
     const primary = backupPaths(config.primaryDir, backupId);
     if (!existsSync(primary.archive)) throw new BackupError('Backup archive is missing.');
     const archiveSha256 = await sha256File(primary.archive);
+    if (existsSync(primary.meta)) {
+      const meta = JSON.parse(readFileSync(primary.meta, 'utf8'));
+      if (meta.archiveSha256 && meta.archiveSha256 !== archiveSha256) {
+        throw new BackupError('Backup archive checksum does not match the recorded metadata.');
+      }
+    }
     const manifest = await verifyEncryptedBackup({
       archive: primary.archive,
       keyFile: config.keyFile,
     });
-    info(
-      `Verified backup ${manifest.backupId}. Objects: ${manifest.objects.length}. Archive sha256 matches file: ${archiveSha256.length === 64}.`,
-    );
-    if (config.secondaryDir) {
-      const secondary = backupPaths(config.secondaryDir, backupId);
-      if (!existsSync(secondary.archive)) {
-        throw new BackupError('Secondary copy of this backup is missing.');
-      }
-      const secondaryHash = await sha256File(secondary.archive);
-      if (secondaryHash !== archiveSha256) {
-        throw new BackupError('Secondary copy checksum does not match the primary archive.');
-      }
-      info('Secondary copy checksum matches.');
+    info(`Verified backup ${manifest.backupId}. Objects: ${manifest.objects.length}.`);
+    if (!config.secondaryDir) {
+      throw new BackupError(
+        'Set POKKISHAM_BACKUP_SECONDARY_DIR to verify the secondary operational copy.',
+      );
     }
+    const secondary = backupPaths(config.secondaryDir, backupId);
+    if (!existsSync(secondary.archive)) {
+      throw new BackupError('Secondary copy of this backup is missing.');
+    }
+    const secondaryHash = await sha256File(secondary.archive);
+    if (secondaryHash !== archiveSha256) {
+      throw new BackupError('Secondary copy checksum does not match the primary archive.');
+    }
+    info('Secondary copy checksum matches.');
     return;
   }
 

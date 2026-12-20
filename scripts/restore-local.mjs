@@ -6,19 +6,19 @@
  *   node scripts/restore-local.mjs --archive <file.tar.age> --rehearsal-only
  */
 import { spawnSync } from 'node:child_process';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-} from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { extractTar } from './backup/archive.mjs';
+import {
+  installPlaintextCleanupHandlers,
+  removePlaintext,
+  restrictPlaintextTree,
+  sweepAbandonedPlaintext,
+  trackPlaintext,
+  untrackPlaintext,
+} from './backup/cleanup.mjs';
 import { DEFAULT_KEY_FILE, DEFAULT_REHEARSAL_DIR, DOCUMENT_BUCKET } from './backup/constants.mjs';
 import { decryptFile } from './backup/crypto.mjs';
 import { BackupError } from './backup/errors.mjs';
@@ -178,16 +178,24 @@ export async function restoreLocal(options) {
     throw new BackupError('Restore refused: archive is not a rehearsal backup.');
   }
 
+  sweepAbandonedPlaintext();
   const temp = mkdtempSync(path.join(tmpdir(), 'pokkisham-restore-'));
   chmodSync(temp, 0o700);
+  trackPlaintext(temp);
   const tarFile = path.join(temp, 'backup.tar');
   const extracted = path.join(temp, 'extracted');
   mkdirSync(extracted, { mode: 0o700 });
   try {
     decryptFile(archive, tarFile, options.keyFile);
     extractTar(tarFile, extracted);
+    restrictPlaintextTree(extracted);
     const manifest = await verifyManifest(extracted);
     if (options.stopAfter === 'decrypt') {
+      if (!options.keepTemp) {
+        removePlaintext(temp);
+        untrackPlaintext(temp);
+        return { manifest, stopped: true, elapsedMs: Date.now() - started };
+      }
       return { manifest, extracted, temp, stopped: true, elapsedMs: Date.now() - started };
     }
 
@@ -252,17 +260,36 @@ export async function restoreLocal(options) {
 
     const elapsedMs = Date.now() - started;
     info(`Local restore finished in ${elapsedMs} ms. Objects uploaded: ${restoredObjects}.`);
+    if (!options.keepTemp) {
+      removePlaintext(temp);
+      untrackPlaintext(temp);
+      return { manifest, local, elapsedMs, restoredObjects };
+    }
     return { manifest, extracted, temp, local, elapsedMs, restoredObjects };
   } catch (error) {
-    rmSync(temp, { recursive: true, force: true });
+    try {
+      removePlaintext(temp);
+      untrackPlaintext(temp);
+    } catch (cleanupError) {
+      throw cleanupError instanceof BackupError
+        ? cleanupError
+        : new BackupError('Plaintext cleanup failed. Restore cannot be treated as complete.');
+    }
     throw error instanceof BackupError ? error : new BackupError(error.message);
   }
 }
 
+export function cleanupRestorePlaintext(temp) {
+  if (!temp) return;
+  removePlaintext(temp);
+  untrackPlaintext(temp);
+}
+
 async function main() {
+  installPlaintextCleanupHandlers();
   const args = parseArgs(process.argv.slice(2));
   const result = await restoreLocal(args);
-  if (result.temp && !result.stopped) rmSync(result.temp, { recursive: true, force: true });
+  cleanupRestorePlaintext(result.temp);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
