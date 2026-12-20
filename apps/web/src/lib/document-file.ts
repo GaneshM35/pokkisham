@@ -140,6 +140,7 @@ async function requestAuthorizedDownloadUrl(
 export async function streamAuthorizedDocument(
   versionId: string,
   deps: DocumentFileDeps,
+  options: { inline?: boolean } = {},
 ): Promise<Response> {
   if (!UUID.test(versionId)) return jsonError(400, 'Invalid request');
   if (deps.assurance === 'signed_out' || !deps.accessToken) return jsonError(401, 'Sign in first');
@@ -171,9 +172,13 @@ export async function streamAuthorizedDocument(
   }
 
   const filename = sanitizeDownloadFilename(meta.originalFilename, meta.mimeType);
+  const inline =
+    options.inline === true && (meta.mimeType === 'image/jpeg' || meta.mimeType === 'image/png');
   const headers = new Headers({
     'Content-Type': meta.mimeType,
-    'Content-Disposition': contentDisposition(filename),
+    'Content-Disposition': inline
+      ? contentDisposition(filename).replace(/^attachment/, 'inline')
+      : contentDisposition(filename),
     ...DOCUMENT_FILE_CACHE_HEADERS,
   });
   if (upstream.headers.get('content-length')) {

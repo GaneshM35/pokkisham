@@ -46,8 +46,17 @@ export async function proxy(request: NextRequest) {
     forward,
   );
   const { pathname, search } = request.nextUrl;
+  const api = pathname.startsWith('/api/');
 
   if (!signedIn && !matches(pathname, PUBLIC_PATHS)) {
+    if (api) {
+      return withCsp(
+        NextResponse.json(
+          { error: 'Sign in first' },
+          { status: 401, headers: { 'Cache-Control': 'private, no-store, max-age=0' } },
+        ),
+      );
+    }
     const url = new URL('/login', request.url);
     if (pathname !== '/') url.searchParams.set('next', `${pathname}${search}`);
     return withCsp(redirectWithCookies(url, response));
@@ -57,6 +66,14 @@ export async function proxy(request: NextRequest) {
     assurance !== 'protected' &&
     !matches(pathname, [...PUBLIC_PATHS, ...AAL1_PATHS])
   ) {
+    if (api) {
+      return withCsp(
+        NextResponse.json(
+          { error: 'Confirm your authenticator to continue' },
+          { status: 403, headers: { 'Cache-Control': 'private, no-store, max-age=0' } },
+        ),
+      );
+    }
     const next = `${pathname}${search}`;
     return withCsp(redirectWithCookies(new URL(mfaPath(assurance, next), request.url), response));
   }

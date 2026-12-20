@@ -11,6 +11,10 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  experimental: {
+    // Document uploads are capped at 20 MB; leave room for multipart framing.
+    proxyClientMaxBodySize: '22mb',
+  },
   transpilePackages: [
     '@pokkisham/business-logic',
     '@pokkisham/demo-data',

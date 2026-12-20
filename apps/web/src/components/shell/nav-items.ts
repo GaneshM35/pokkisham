@@ -30,7 +30,7 @@ export type NavItem = AppModule & { icon: LucideIcon; available: boolean };
 export const NAV_ITEMS: NavItem[] = APP_MODULES.map((m) => ({
   ...m,
   icon: ICONS[m.id],
-  available: m.milestone <= CURRENT_MILESTONE,
+  available: m.id === 'documents' || m.milestone <= CURRENT_MILESTONE,
 }));
 
 /** Shown in the mobile bottom bar; the rest live under "More". */

@@ -15,6 +15,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   'owner_access.confirmed': 'confirmed a linked login’s owner access',
   'document.created': 'added a document',
   'document.updated': 'renamed or recategorised a document',
+  'document.metadata_updated': 'updated document details',
   'document.privacy_changed': 'changed who can see a document',
   'document.version_added': 'uploaded a document version',
   'document.version_rejected': 'had a document upload rejected',
