@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, Text, View } from 'react-native';
 import { useFocusEffect, useRoute, type RouteProp } from '@react-navigation/native';
 import { formatDate } from '@pokkisham/business-logic';
@@ -46,6 +46,7 @@ export function DocumentDetailScreen() {
   const [busy, setBusy] = useState(false);
   const [pendingFile, setPendingFile] = useState<PickedDocumentFile | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
+  const loadedOnce = useRef(false);
 
   const load = useCallback(
     async (showSpinner: boolean) => {
@@ -58,9 +59,14 @@ export function DocumentDetailScreen() {
       }
       try {
         const context = await loadVaultContext(familyId, userId);
-        const document = await loadDocumentDetail(familyId, route.params.documentId, context.memberId, {
-          edit: context.permissions.includes('edit'),
-        });
+        const document = await loadDocumentDetail(
+          familyId,
+          route.params.documentId,
+          context.memberId,
+          {
+            edit: context.permissions.includes('edit'),
+          },
+        );
         if (!document) {
           setState({ status: 'missing' });
           return;
@@ -73,17 +79,16 @@ export function DocumentDetailScreen() {
     [familyId, userId, route.params.documentId],
   );
 
-  useEffect(() => {
-    void load(true);
-  }, [load]);
-
   useFocusEffect(
     useCallback(() => {
-      void load(false);
+      const showSpinner = !loadedOnce.current;
+      loadedOnce.current = true;
+      void load(showSpinner);
     }, [load]),
   );
 
   useEffect(() => {
+    loadedOnce.current = false;
     return () => {
       setPreviewUri(null);
       void wipeVaultLocalState();
