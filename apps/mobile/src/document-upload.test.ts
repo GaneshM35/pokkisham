@@ -234,6 +234,45 @@ describe('uploadDocumentFile', () => {
     await expect(first).resolves.toMatchObject({ ok: true });
   });
 
+  it('sends a new version label and dates without overwrite', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/functions/v1/document-upload')) {
+        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        bodies.push(body);
+        if (body.action === 'start') {
+          return jsonResponse(200, { ...startBody(), versionNumber: 2 });
+        }
+        return jsonResponse(200, { versionId: VERSION, versionNumber: 2 });
+      }
+      throw new Error(`unexpected fetch ${url}`);
+    }) as typeof fetch;
+    const prepared = deps({ fetchImpl });
+    const result = await uploadDocumentFile(
+      {
+        documentId: DOCUMENT,
+        filename: 'renewal.pdf',
+        sizeBytes: PDF.byteLength,
+        headerBytes: PDF,
+        label: '2027 renewal',
+        effectiveFrom: '2027-01-01',
+        effectiveTo: '2027-12-31',
+        makeCurrent: true,
+      },
+      prepared.deps,
+    );
+    expect(result).toEqual({ ok: true, versionId: VERSION, versionNumber: 2 });
+    expect(bodies[0]).toMatchObject({
+      action: 'start',
+      label: '2027 renewal',
+      effectiveFrom: '2027-01-01',
+      effectiveTo: '2027-12-31',
+      makeCurrent: true,
+    });
+    expect(hasVaultSecrets()).toBe(false);
+  });
+
   it('clears leftover temporary credentials after authorization failure', async () => {
     rememberUploadGrant(PATH, TOKEN);
     const prepared = deps({ assurance: 'challenge' });

@@ -9,6 +9,7 @@ export interface DocumentPerson {
   id: string;
   displayName: string;
   ownerAccessPending: boolean;
+  linkedUserId: string | null;
 }
 
 export interface DocumentListItem {
@@ -43,6 +44,7 @@ export interface DocumentGrantItem {
   id: string;
   granteeMemberId: string;
   accessLevel: 'view' | 'edit';
+  grantedByUserId: string | null;
 }
 
 export interface DocumentDetail extends DocumentListItem {
@@ -92,7 +94,7 @@ export async function loadFamilyPeople(familyId: string): Promise<DocumentPerson
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
     .from('family_members')
-    .select('id, display_name, owner_access_pending')
+    .select('id, display_name, owner_access_pending, linked_user_id')
     .eq('family_id', familyId)
     .order('display_name');
   if (error) throw new Error('Could not load family members');
@@ -100,7 +102,19 @@ export async function loadFamilyPeople(familyId: string): Promise<DocumentPerson
     id: row.id,
     displayName: row.display_name,
     ownerAccessPending: row.owner_access_pending,
+    linkedUserId: row.linked_user_id,
   }));
+}
+
+export async function loadActiveMemberIds(familyId: string): Promise<string[]> {
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase
+    .from('family_memberships')
+    .select('member_id')
+    .eq('family_id', familyId)
+    .eq('status', 'active');
+  if (error) throw new Error('Could not load family members');
+  return (data ?? []).map((row) => row.member_id);
 }
 
 export async function loadVisibleDocuments(
@@ -190,7 +204,7 @@ export async function loadDocumentDetail(
       .order('version_number', { ascending: false }),
     supabase
       .from('record_access_grants')
-      .select('id, grantee_member_id, access_level, revoked_at')
+      .select('id, grantee_member_id, access_level, granted_by_user_id, revoked_at')
       .eq('record_type', 'document')
       .eq('record_id', documentId)
       .is('revoked_at', null),
@@ -232,6 +246,7 @@ export async function loadDocumentDetail(
           id: row.id,
           granteeMemberId: row.grantee_member_id,
           accessLevel: row.access_level,
+          grantedByUserId: row.granted_by_user_id,
         }))
       : [],
     steward,

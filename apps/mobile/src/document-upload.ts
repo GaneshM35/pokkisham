@@ -13,6 +13,10 @@ export interface DocumentUploadInput {
   filename: string;
   sizeBytes: number;
   headerBytes: Uint8Array;
+  label?: string | null;
+  effectiveFrom?: string | null;
+  effectiveTo?: string | null;
+  makeCurrent?: boolean;
 }
 
 export interface DocumentUploadDeps {
@@ -108,10 +112,10 @@ export async function uploadDocumentFile(
       mimeType,
       sizeBytes: input.sizeBytes,
       fileName: input.filename.slice(0, 200),
-      label: null,
-      effectiveFrom: null,
-      effectiveTo: null,
-      makeCurrent: true,
+      label: input.label?.trim() ? input.label.trim().slice(0, 80) : null,
+      effectiveFrom: input.effectiveFrom || null,
+      effectiveTo: input.effectiveTo || null,
+      makeCurrent: input.makeCurrent ?? true,
     });
     if (start.status !== 200) {
       clearVaultSecrets();

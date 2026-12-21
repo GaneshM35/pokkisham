@@ -297,4 +297,96 @@ describe.skipIf(!enabled)(`hosted record authorization (run ${run})`, () => {
     });
     expect(adminGrant.error?.code).toBe('42501');
   });
+
+  it('grants to an active same-family member and refuses inactive or removed members', async () => {
+    const active = await clients.owner.rpc('grant_record_access', {
+      p_record_type: 'document',
+      p_record_id: state.documentId,
+      p_grantee_member_id: state.members.viewer,
+      p_access_level: 'view',
+    });
+    expect(active.error).toBeNull();
+    expect(active.data).toBeTruthy();
+
+    const loginless = await rpcOk<string>(clients.admin, 'add_family_member', {
+      p_family_id: state.family,
+      p_display_name: `E2E ${run} child`,
+    });
+    const inactive = await clients.owner.rpc('grant_record_access', {
+      p_record_type: 'document',
+      p_record_id: state.documentId,
+      p_grantee_member_id: loginless,
+      p_access_level: 'view',
+    });
+    expect(inactive.error?.code).toBe('42501');
+
+    const membership = await clients.owner
+      .from('family_memberships')
+      .select('id')
+      .eq('family_id', state.family)
+      .eq('user_id', users.viewer.id)
+      .eq('status', 'active')
+      .single();
+    await rpcOk(clients.owner, 'revoke_membership', { p_membership_id: membership.data!.id });
+    const removedView = await clients.viewer
+      .from('documents')
+      .select('id')
+      .eq('id', state.documentId);
+    expect(removedView.data).toEqual([]);
+
+    const removedGrant = await clients.owner.rpc('grant_record_access', {
+      p_record_type: 'document',
+      p_record_id: state.documentId,
+      p_grantee_member_id: state.members.viewer,
+      p_access_level: 'view',
+    });
+    expect(removedGrant.error?.code).toBe('42501');
+
+    const cross = await clients.owner.rpc('grant_record_access', {
+      p_record_type: 'document',
+      p_record_id: state.documentId,
+      p_grantee_member_id: state.members.outsider,
+      p_access_level: 'view',
+    });
+    expect(cross.error?.code).toBe('42501');
+  });
+
+  it('enforces MFA on grant and revoke, and still lets a steward revoke', async () => {
+    const passwordOnly = createClient(url, publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const signedIn = await passwordOnly.auth.signInWithPassword({
+      email: users.owner.email,
+      password,
+    });
+    expect(signedIn.error).toBeNull();
+    const aal1Grant = await passwordOnly.rpc('grant_record_access', {
+      p_record_type: 'document',
+      p_record_id: state.documentId,
+      p_grantee_member_id: state.members.editor,
+      p_access_level: 'view',
+    });
+    expect(aal1Grant.error?.message ?? '').toMatch(/authenticator/i);
+
+    const editorGrant = await clients.owner
+      .from('record_access_grants')
+      .select('id')
+      .eq('record_id', state.documentId)
+      .eq('grantee_member_id', state.members.editor)
+      .is('revoked_at', null)
+      .maybeSingle();
+    expect(editorGrant.data?.id).toBeTruthy();
+    const aal1Revoke = await passwordOnly.rpc('revoke_record_access', {
+      p_grant_id: editorGrant.data!.id,
+    });
+    expect(aal1Revoke.error?.message ?? '').toMatch(/authenticator/i);
+
+    await rpcOk(clients.owner, 'revoke_record_access', { p_grant_id: editorGrant.data!.id });
+    const remaining = await clients.owner
+      .from('record_access_grants')
+      .select('id')
+      .eq('id', editorGrant.data!.id)
+      .is('revoked_at', null);
+    expect(remaining.data).toEqual([]);
+  });
 });

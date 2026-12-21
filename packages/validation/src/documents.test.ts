@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createDocumentSchema, parseDocumentTags, updateDocumentMetadataSchema } from './documents';
+import {
+  createDocumentSchema,
+  parseDocumentTags,
+  updateDocumentMetadataSchema,
+  updateDocumentSchema,
+} from './documents';
 
 const FAMILY = '11111111-1111-4111-8111-111111111111';
 const OWNER = '22222222-2222-4222-8222-222222222222';
@@ -47,6 +52,34 @@ describe('document form validation', () => {
         description: '',
         tags: ['Tax', 'tax'],
         expiresOn: '',
+        renewalOn: '',
+      }).success,
+    ).toBe(false);
+  });
+
+  it('accepts a metadata clear and rejects an invalid title or date', () => {
+    expect(
+      updateDocumentMetadataSchema.safeParse({
+        documentId: DOC,
+        description: '',
+        tags: [],
+        expiresOn: '',
+        renewalOn: '',
+      }).success,
+    ).toBe(true);
+    expect(
+      updateDocumentSchema.safeParse({
+        documentId: DOC,
+        title: '   ',
+        category: 'identity',
+      }).success,
+    ).toBe(false);
+    expect(
+      updateDocumentMetadataSchema.safeParse({
+        documentId: DOC,
+        description: 'Notes',
+        tags: ['tax'],
+        expiresOn: '21-12-2026',
         renewalOn: '',
       }).success,
     ).toBe(false);

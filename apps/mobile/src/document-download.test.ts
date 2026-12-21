@@ -109,6 +109,17 @@ describe('downloadDocumentVersion', () => {
     expect(hasVaultSecrets()).toBe(false);
   });
 
+  it('downloads a historical version by id and still discards the signed URL', async () => {
+    const historical = '66666666-6666-4666-8666-666666666666';
+    const result = await downloadDocumentVersion(historical, deps());
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.localUri).toContain(historical);
+      expect(JSON.stringify(result)).not.toContain(SIGNED);
+    }
+    expect(hasVaultSecrets()).toBe(false);
+  });
+
   it('rejects signed URLs that are not on the configured Supabase host', async () => {
     const result = await downloadDocumentVersion(
       VERSION,

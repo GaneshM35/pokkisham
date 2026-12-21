@@ -11,6 +11,8 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { APP_MODULES, type AppModuleId } from '@pokkisham/shared-types';
 import { DocumentCreateScreen } from './screens/DocumentCreateScreen';
 import { DocumentDetailScreen } from './screens/DocumentDetailScreen';
+import { DocumentEditScreen } from './screens/DocumentEditScreen';
+import { DocumentShareScreen } from './screens/DocumentShareScreen';
 import { DocumentsHomeScreen } from './screens/DocumentsHomeScreen';
 import { FamilyScreen } from './screens/FamilyScreen';
 import { MODULE_ICONS, ModuleScreen, MoreScreen } from './screens/MoreScreens';
@@ -24,6 +26,8 @@ export type DocumentsStackParams = {
   DocumentsHome: undefined;
   DocumentCreate: undefined;
   DocumentDetail: { documentId: string };
+  DocumentEdit: { documentId: string };
+  DocumentShare: { documentId: string };
 };
 type MoreStackParams = { MoreList: undefined; Module: { id: AppModuleId } };
 type TabParams = {
@@ -68,6 +72,16 @@ function DocumentsNavigator() {
         name="DocumentDetail"
         component={DocumentDetailScreen}
         options={{ title: 'Document' }}
+      />
+      <DocumentsStack.Screen
+        name="DocumentEdit"
+        component={DocumentEditScreen}
+        options={{ title: 'Edit document' }}
+      />
+      <DocumentsStack.Screen
+        name="DocumentShare"
+        component={DocumentShareScreen}
+        options={{ title: 'Sharing' }}
       />
     </DocumentsStack.Navigator>
   );

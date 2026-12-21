@@ -7,10 +7,19 @@ import {
   fieldErrors,
   invitationSchema,
   invitationUrl,
+  documentGrantSchema,
+  documentIdSchema,
+  documentManagerSchema,
+  documentOwnersSchema,
+  documentPrivacySchema,
+  grantIdSchema,
   parseDocumentTags,
   profileSchema,
+  updateDocumentMetadataSchema,
+  updateDocumentSchema,
   userFacingDatabaseError,
   uuidSchema as idSchema,
+  versionIdSchema,
 } from '@pokkisham/validation';
 import { siteUrl } from './config';
 import { supabase } from './supabase';
@@ -237,4 +246,143 @@ export async function createDocument(input: {
   });
   if (metadata.error) return failed(metadata.error);
   return { ok: true, data: { documentId } };
+}
+
+export async function updateDocument(input: {
+  documentId: string;
+  title: string;
+  category: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = updateDocumentSchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('update_document', {
+    p_document_id: parsed.data.documentId,
+    p_title: parsed.data.title,
+    p_category: parsed.data.category,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Document details saved.' };
+}
+
+export async function updateDocumentMetadata(input: {
+  documentId: string;
+  description: string;
+  tags: string;
+  expiresOn: string;
+  renewalOn: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = updateDocumentMetadataSchema.safeParse({
+    ...input,
+    tags: parseDocumentTags(input.tags),
+  });
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('set_document_metadata', {
+    p_document_id: parsed.data.documentId,
+    p_description: parsed.data.description,
+    p_tags: parsed.data.tags,
+    p_expires_on: parsed.data.expiresOn,
+    p_renewal_on: parsed.data.renewalOn,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Metadata saved.' };
+}
+
+export async function setDocumentPrivacy(input: {
+  documentId: string;
+  privacy: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = documentPrivacySchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('set_document_privacy', {
+    p_document_id: parsed.data.documentId,
+    p_privacy: parsed.data.privacy,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Privacy updated.' };
+}
+
+export async function setDocumentOwners(input: {
+  documentId: string;
+  ownerMemberIds: string[];
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = documentOwnersSchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('set_document_owners', {
+    p_document_id: parsed.data.documentId,
+    p_owner_member_ids: parsed.data.ownerMemberIds,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Owners updated.' };
+}
+
+export async function setDocumentManager(input: {
+  documentId: string;
+  memberId: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = documentManagerSchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('set_document_manager', {
+    p_document_id: parsed.data.documentId,
+    p_member_id: parsed.data.memberId,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Manager updated.' };
+}
+
+export async function grantDocumentAccess(input: {
+  documentId: string;
+  granteeMemberId: string;
+  accessLevel: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = documentGrantSchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('grant_record_access', {
+    p_record_type: 'document',
+    p_record_id: parsed.data.documentId,
+    p_grantee_member_id: parsed.data.granteeMemberId,
+    p_access_level: parsed.data.accessLevel,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Access granted.' };
+}
+
+export async function revokeDocumentAccess(grantId: string): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = grantIdSchema.safeParse({ grantId });
+  if (!parsed.success) return INVALID;
+  const { error } = await supabase.rpc('revoke_record_access', { p_grant_id: parsed.data.grantId });
+  if (error) return failed(error);
+  return { ok: true, message: 'Access revoked.' };
+}
+
+export async function archiveDocument(documentId: string): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = documentIdSchema.safeParse({ documentId });
+  if (!parsed.success) return INVALID;
+  const { error } = await supabase.rpc('archive_document', {
+    p_document_id: parsed.data.documentId,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Document archived.' };
+}
+
+export async function setCurrentDocumentVersion(input: {
+  documentId: string;
+  versionId: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = versionIdSchema.safeParse(input);
+  if (!parsed.success) return INVALID;
+  const { error } = await supabase.rpc('set_current_document_version', {
+    p_document_id: parsed.data.documentId,
+    p_version_id: parsed.data.versionId,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Current version updated.' };
 }

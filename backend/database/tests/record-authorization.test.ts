@@ -223,6 +223,103 @@ describe('record access grants', () => {
     ]);
     expect(JSON.stringify(log)).not.toContain('Shared policy');
   });
+
+  it('grants only to currently active same-family members', async () => {
+    const w = await world();
+    const doc = await createDocument(w.priya, w.familyId);
+    const grantId = await db.as(w.priya, (s) =>
+      s.rpcValue<string>('grant_record_access', {
+        p_record_type: 'document',
+        p_record_id: doc,
+        p_grantee_member_id: w.members.kavin,
+        p_access_level: 'view',
+      }),
+    );
+    expect(grantId).toBeTruthy();
+    expect(await visible(w.kavin, doc)).toEqual([{ id: doc }]);
+
+    const loginless = await db.as(w.arjun, (s) =>
+      s.rpcValue<string>('add_family_member', {
+        p_family_id: w.familyId,
+        p_display_name: 'Baby',
+      }),
+    );
+    await expect(
+      db.as(w.priya, (s) =>
+        s.rpc('grant_record_access', {
+          p_record_type: 'document',
+          p_record_id: doc,
+          p_grantee_member_id: loginless,
+        }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+
+    const membership = (
+      await db.root.query<{ id: string }>(
+        `select id from family_memberships
+          where user_id = $1 and family_id = $2 and status = 'active'`,
+        [w.kavin.id, w.familyId],
+      )
+    )[0]!.id;
+    await db.as(w.arjun, (s) => s.rpc('revoke_membership', { p_membership_id: membership }));
+    expect(await visible(w.kavin, doc)).toEqual([]);
+    const leftover = await db.root.query<{ revoked: boolean }>(
+      `select revoked_at is not null as revoked from public.record_access_grants where id = $1`,
+      [grantId],
+    );
+    expect(leftover).toEqual([{ revoked: true }]);
+
+    await expect(
+      db.as(w.priya, (s) =>
+        s.rpc('grant_record_access', {
+          p_record_type: 'document',
+          p_record_id: doc,
+          p_grantee_member_id: w.members.kavin,
+        }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+    await expect(
+      db.as(w.priya, (s) =>
+        s.rpc('grant_record_access', {
+          p_record_type: 'document',
+          p_record_id: doc,
+          p_grantee_member_id: w.members.outsider,
+        }),
+      ),
+    ).rejects.toThrow(/Not allowed/);
+  });
+
+  it('refuses grant and revoke without a protected session', async () => {
+    const w = await world();
+    const doc = await createDocument(w.priya, w.familyId);
+    await expect(
+      db.as(
+        w.priya,
+        (s) =>
+          s.rpc('grant_record_access', {
+            p_record_type: 'document',
+            p_record_id: doc,
+            p_grantee_member_id: w.members.kavin,
+          }),
+        { aal: 'aal1' },
+      ),
+    ).rejects.toThrow(/authenticator/i);
+
+    const grantId = await db.as(w.priya, (s) =>
+      s.rpcValue<string>('grant_record_access', {
+        p_record_type: 'document',
+        p_record_id: doc,
+        p_grantee_member_id: w.members.kavin,
+      }),
+    );
+    await expect(
+      db.as(w.priya, (s) => s.rpc('revoke_record_access', { p_grant_id: grantId }), {
+        aal: 'aal1',
+      }),
+    ).rejects.toThrow(/authenticator/i);
+    await db.as(w.priya, (s) => s.rpc('revoke_record_access', { p_grant_id: grantId }));
+    expect(await visible(w.kavin, doc)).toEqual([]);
+  });
 });
 
 describe('document owners and manager', () => {

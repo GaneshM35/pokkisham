@@ -8,6 +8,12 @@ export interface DocumentPerson {
   id: string;
   displayName: string;
   ownerAccessPending: boolean;
+  linkedUserId: string | null;
+}
+
+export interface DocumentMembership {
+  memberId: string;
+  userId: string;
 }
 
 export interface DocumentListItem {
@@ -32,6 +38,17 @@ export interface DocumentVersionItem {
   sizeBytes: number | null;
   originalFilename: string | null;
   versionLabel: string | null;
+  effectiveFrom: string | null;
+  effectiveTo: string | null;
+  createdAt: string;
+  completedAt: string | null;
+}
+
+export interface DocumentGrantItem {
+  id: string;
+  granteeMemberId: string;
+  accessLevel: 'view' | 'edit';
+  grantedByUserId: string | null;
   createdAt: string;
 }
 
@@ -40,14 +57,18 @@ export interface DocumentDetail extends DocumentListItem {
   description: string | null;
   ownerMemberIds: string[];
   versions: DocumentVersionItem[];
+  grants: DocumentGrantItem[];
   steward: boolean;
   canEdit: boolean;
+  canShare: boolean;
+  canArchive: boolean;
 }
 
 export interface VaultContext {
   memberId: string;
   permissions: Permission[];
   people: DocumentPerson[];
+  memberships: DocumentMembership[];
 }
 
 const LIST_COLUMNS =
@@ -88,10 +109,10 @@ function asListItem(row: {
 
 export async function loadVaultContext(familyId: string, userId: string): Promise<VaultContext> {
   const db = client();
-  const [people, membership, permissions] = await Promise.all([
+  const [people, membership, activeMemberships, permissions] = await Promise.all([
     db
       .from('family_members')
-      .select('id, display_name, owner_access_pending')
+      .select('id, display_name, owner_access_pending, linked_user_id')
       .eq('family_id', familyId)
       .order('display_name'),
     db
@@ -101,9 +122,20 @@ export async function loadVaultContext(familyId: string, userId: string): Promis
       .eq('user_id', userId)
       .eq('status', 'active')
       .maybeSingle(),
+    db
+      .from('family_memberships')
+      .select('member_id, user_id')
+      .eq('family_id', familyId)
+      .eq('status', 'active'),
     db.rpc('get_my_permissions', { p_family_id: familyId }),
   ]);
-  if (people.error || membership.error || permissions.error || !membership.data) {
+  if (
+    people.error ||
+    membership.error ||
+    activeMemberships.error ||
+    permissions.error ||
+    !membership.data
+  ) {
     throw new Error('Could not load the vault');
   }
   return {
@@ -115,6 +147,11 @@ export async function loadVaultContext(familyId: string, userId: string): Promis
       id: row.id,
       displayName: row.display_name,
       ownerAccessPending: row.owner_access_pending,
+      linkedUserId: row.linked_user_id,
+    })),
+    memberships: (activeMemberships.data ?? []).map((row) => ({
+      memberId: row.member_id,
+      userId: row.user_id,
     })),
   };
 }
@@ -149,7 +186,7 @@ export async function loadDocumentDetail(
   familyId: string,
   documentId: string,
   memberId: string,
-  permissions: { edit: boolean },
+  permissions: { edit: boolean; delete: boolean },
 ): Promise<DocumentDetail | null> {
   const db = client();
   const { data: document, error } = await db
@@ -162,17 +199,21 @@ export async function loadDocumentDetail(
   if (!document) return null;
 
   const [owners, versions, grants, people] = await Promise.all([
-    db.from('document_owners').select('member_id').eq('document_id', documentId),
+    db
+      .from('document_owners')
+      .select('member_id')
+      .eq('document_id', documentId)
+      .is('ended_at', null),
     db
       .from('document_versions')
       .select(
-        'id, version_number, status, mime_type, size_bytes, original_filename, version_label, created_at',
+        'id, version_number, status, mime_type, size_bytes, original_filename, version_label, effective_from, effective_to, created_at, completed_at',
       )
       .eq('document_id', documentId)
       .order('version_number', { ascending: false }),
     db
       .from('record_access_grants')
-      .select('grantee_member_id, access_level')
+      .select('id, grantee_member_id, access_level, granted_by_user_id, created_at')
       .eq('record_type', 'document')
       .eq('record_id', documentId)
       .is('revoked_at', null),
@@ -194,6 +235,7 @@ export async function loadDocumentDetail(
     ownerAccessPending: me?.owner_access_pending ?? true,
   });
   const myGrant = (grants.data ?? []).find((grant) => grant.grantee_member_id === memberId);
+  const archived = document.archived_at !== null;
 
   return {
     ...asListItem(document),
@@ -208,16 +250,30 @@ export async function loadDocumentDetail(
       sizeBytes: row.size_bytes,
       originalFilename: row.original_filename,
       versionLabel: row.version_label,
+      effectiveFrom: row.effective_from,
+      effectiveTo: row.effective_to,
       createdAt: row.created_at,
+      completedAt: row.completed_at,
     })),
+    grants: steward
+      ? (grants.data ?? []).map((row) => ({
+          id: row.id,
+          granteeMemberId: row.grantee_member_id,
+          accessLevel: row.access_level,
+          grantedByUserId: row.granted_by_user_id,
+          createdAt: row.created_at,
+        }))
+      : [],
     steward,
     canEdit: canEditDocumentUi({
-      archived: document.archived_at !== null,
+      archived,
       hasEditPermission: permissions.edit,
       steward,
       privacy: document.privacy,
       hasEditGrant: myGrant?.access_level === 'edit',
     }),
+    canShare: steward && !archived,
+    canArchive: steward && permissions.delete && !archived,
   };
 }
 

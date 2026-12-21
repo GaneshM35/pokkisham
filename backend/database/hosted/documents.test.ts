@@ -402,6 +402,48 @@ describe.skipIf(!enabled)(`hosted document storage (run ${run})`, () => {
     ]);
   });
 
+  it('lets an editor save metadata and refuses viewers, admins and AAL1 sessions', async () => {
+    const saved = await clients.owner.rpc('set_document_metadata', {
+      p_document_id: state.documentId,
+      p_description: `E2E ${run} edited metadata`,
+      p_tags: ['qa', 'edited'],
+      p_expires_on: '2028-01-15',
+      p_renewal_on: '2027-12-01',
+    });
+    expect(saved.error).toBeNull();
+    const ownerRead = await clients.owner
+      .from('documents')
+      .select('description, tags, expires_on, renewal_on')
+      .eq('id', state.documentId)
+      .single();
+    expect(ownerRead.data).toMatchObject({
+      description: `E2E ${run} edited metadata`,
+      expires_on: '2028-01-15',
+      renewal_on: '2027-12-01',
+    });
+
+    const viewerWrite = await clients.viewer.rpc('set_document_metadata', {
+      p_document_id: state.documentId,
+      p_description: 'viewer edit',
+    });
+    expect(viewerWrite.error?.code).toBe('42501');
+    const adminRead = await clients.admin.from('documents').select('id').eq('id', state.documentId);
+    expect(adminRead.data).toEqual([]);
+
+    const passwordOnly = createClient(url, publishableKey, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    await passwordOnly.auth.signInWithPassword({
+      email: users.owner.email,
+      password,
+    });
+    const aal1 = await passwordOnly.rpc('set_document_metadata', {
+      p_document_id: state.documentId,
+      p_description: 'aal1 edit',
+    });
+    expect(aal1.error?.message ?? '').toMatch(/authenticator/i);
+  });
+
   it('rejects disguised, truncated, missing and disallowed files and removes their bytes', async () => {
     const tryFile = async (bytes: Uint8Array, contentType: string, sizeBytes?: number) => {
       const start = await startUpload('owner', state.documentId, bytes, { sizeBytes });

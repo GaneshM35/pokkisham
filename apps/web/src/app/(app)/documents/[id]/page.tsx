@@ -18,7 +18,7 @@ import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { isPreviewableImage } from '@/lib/document-bytes';
-import { loadDocumentDetail, loadFamilyPeople } from '@/lib/document-data';
+import { loadActiveMemberIds, loadDocumentDetail, loadFamilyPeople } from '@/lib/document-data';
 import { DOCUMENT_CATEGORY_LABELS, formatBytes } from '@/lib/document-labels';
 import { requireWorkspace } from '@/lib/workspace';
 
@@ -27,12 +27,13 @@ export const metadata: Metadata = { title: 'Document' };
 export default async function DocumentDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const { active, permissions } = await requireWorkspace();
-  const [document, people] = await Promise.all([
+  const [document, people, activeMemberIds] = await Promise.all([
     loadDocumentDetail(active.familyId, id, active.memberId, {
       edit: permissions.has('edit'),
       delete: permissions.has('delete'),
     }),
     loadFamilyPeople(active.familyId),
+    loadActiveMemberIds(active.familyId),
   ]);
   if (!document) notFound();
 
@@ -200,7 +201,10 @@ export default async function DocumentDetailPage({ params }: { params: Promise<{
               {document.privacy === 'shared' && (
                 <GrantForm
                   documentId={document.id}
-                  people={people.filter((person) => person.id !== active.memberId)}
+                  people={people.filter(
+                    (person) =>
+                      person.id !== active.memberId && activeMemberIds.includes(person.id),
+                  )}
                 />
               )}
             </CardBody>

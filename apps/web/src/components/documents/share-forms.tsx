@@ -23,7 +23,7 @@ export function PrivacyForm({ documentId, privacy }: { documentId: string; priva
     <form action={action} className="space-y-3">
       <input type="hidden" name="documentId" value={documentId} />
       <FormMessage state={state} />
-      <SelectField label="Who can see this" name="privacy" defaultValue={privacy}>
+      <SelectField key={privacy} label="Who can see this" name="privacy" defaultValue={privacy}>
         {PRIVACY_LEVELS.map((value) => (
           <option key={value} value={value}>
             {PRIVACY_LEVEL_LABELS[value]}
@@ -49,7 +49,7 @@ export function OwnersForm({
     <form action={action} className="space-y-3">
       <input type="hidden" name="documentId" value={documentId} />
       <FormMessage state={state} />
-      <fieldset className="space-y-2">
+      <fieldset key={ownerMemberIds.join(',')} className="space-y-2">
         <legend className="text-sm font-medium">Legal owners</legend>
         {people.map((person) => (
           <label key={person.id} className="flex items-center gap-2 text-sm">
@@ -82,7 +82,7 @@ export function ManagerForm({
     <form action={action} className="space-y-3">
       <input type="hidden" name="documentId" value={documentId} />
       <FormMessage state={state} />
-      <SelectField label="Record manager" name="memberId" defaultValue={managerId}>
+      <SelectField key={managerId} label="Record manager" name="memberId" defaultValue={managerId}>
         {people.map((person) => (
           <option key={person.id} value={person.id}>
             {person.displayName}
@@ -193,6 +193,11 @@ export function GrantList({
   people: DocumentPerson[];
 }) {
   const names = new Map(people.map((person) => [person.id, person.displayName]));
+  const namesByUser = new Map(
+    people
+      .filter((person) => person.linkedUserId)
+      .map((person) => [person.linkedUserId as string, person.displayName]),
+  );
   if (grants.length === 0) {
     return <p className="text-sm text-text-muted">No explicit shares yet.</p>;
   }
@@ -201,7 +206,13 @@ export function GrantList({
       {grants.map((grant) => (
         <li key={grant.id} className="flex items-center justify-between gap-3 py-2 text-sm">
           <span>
-            {names.get(grant.granteeMemberId) ?? 'Family member'} · {grant.accessLevel}
+            {names.get(grant.granteeMemberId) ?? 'Family member'} · {grant.accessLevel} · Active
+            <span className="block text-xs text-text-muted">
+              Granted by{' '}
+              {grant.grantedByUserId
+                ? (namesByUser.get(grant.grantedByUserId) ?? 'A family member')
+                : 'A family member'}
+            </span>
           </span>
           <RevokeGrantButton documentId={documentId} grantId={grant.id} />
         </li>

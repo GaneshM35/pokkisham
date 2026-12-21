@@ -137,6 +137,12 @@ export async function uploadPickedDocument(
   documentId: string,
   file: PickedDocumentFile,
   onProgress?: (sent: number, total: number) => void,
+  version?: {
+    label?: string | null;
+    effectiveFrom?: string | null;
+    effectiveTo?: string | null;
+    makeCurrent?: boolean;
+  },
 ) {
   const session = await readVaultSession();
   if (!session) return { ok: false as const, message: 'You need to sign in first.' };
@@ -146,6 +152,10 @@ export async function uploadPickedDocument(
       filename: file.name,
       sizeBytes: file.sizeBytes,
       headerBytes: file.headerBytes,
+      label: version?.label,
+      effectiveFrom: version?.effectiveFrom,
+      effectiveTo: version?.effectiveTo,
+      makeCurrent: version?.makeCurrent,
     },
     {
       ...session,
