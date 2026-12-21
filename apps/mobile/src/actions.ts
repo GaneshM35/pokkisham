@@ -1,11 +1,13 @@
 import {
   addPersonSchema,
   authConfirmUrl,
+  createDocumentSchema,
   customRoleSchema,
   familySettingsSchema,
   fieldErrors,
   invitationSchema,
   invitationUrl,
+  parseDocumentTags,
   profileSchema,
   userFacingDatabaseError,
   uuidSchema as idSchema,
@@ -197,4 +199,42 @@ export async function createCustomRole(input: {
   });
   if (error) return failed(error);
   return { ok: true, message: `Role “${parsed.data.name}” created.` };
+}
+
+export async function createDocument(input: {
+  familyId: string;
+  title: string;
+  category: string;
+  privacy: string;
+  ownerMemberIds: string[];
+  description: string;
+  tags: string;
+  expiresOn: string;
+  renewalOn: string;
+}): Promise<ActionResult<{ documentId: string }>> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = createDocumentSchema.safeParse({
+    ...input,
+    tags: parseDocumentTags(input.tags),
+  });
+  if (!parsed.success) return invalidFields(parsed.error);
+
+  const { data: documentId, error } = await supabase.rpc('create_document', {
+    p_family_id: parsed.data.familyId,
+    p_title: parsed.data.title,
+    p_category: parsed.data.category,
+    p_privacy: parsed.data.privacy,
+    p_owner_member_ids: parsed.data.ownerMemberIds,
+  });
+  if (error || !documentId) return failed(error);
+
+  const metadata = await supabase.rpc('set_document_metadata', {
+    p_document_id: documentId,
+    p_description: parsed.data.description,
+    p_tags: parsed.data.tags,
+    p_expires_on: parsed.data.expiresOn,
+    p_renewal_on: parsed.data.renewalOn,
+  });
+  if (metadata.error) return failed(metadata.error);
+  return { ok: true, data: { documentId } };
 }

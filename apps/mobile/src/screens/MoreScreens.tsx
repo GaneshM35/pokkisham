@@ -6,9 +6,9 @@ import { useTheme } from '../theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
 
-/** Modules without a tab of their own. */
+/** Modules without a tab of their own. Documents has its own tab. */
 export const MORE_MODULES = APP_MODULES.filter(
-  (m) => !['overview', 'family', 'settings'].includes(m.id),
+  (m) => !['overview', 'documents', 'family', 'settings'].includes(m.id),
 );
 
 export const MODULE_ICONS: Record<AppModuleId, IconName> = {

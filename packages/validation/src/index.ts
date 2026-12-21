@@ -4,4 +4,6 @@ export * from './errors';
 export * from './links';
 export * from './records';
 export * from './documents';
+export * from './document-bytes';
+export * from './document-query';
 export * from './workspace';

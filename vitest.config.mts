@@ -5,6 +5,7 @@ export default defineConfig({
     include: [
       'packages/*/src/**/*.test.ts',
       'apps/web/src/**/*.test.ts',
+      'apps/mobile/src/**/*.test.ts',
       'backend/database/tests/**/*.test.ts',
       'scripts/**/*.test.ts',
       'backend/supabase/functions/**/*.test.ts',

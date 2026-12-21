@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
@@ -9,15 +9,26 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { APP_MODULES, type AppModuleId } from '@pokkisham/shared-types';
+import { DocumentCreateScreen } from './screens/DocumentCreateScreen';
+import { DocumentDetailScreen } from './screens/DocumentDetailScreen';
+import { DocumentsHomeScreen } from './screens/DocumentsHomeScreen';
 import { FamilyScreen } from './screens/FamilyScreen';
 import { MODULE_ICONS, ModuleScreen, MoreScreen } from './screens/MoreScreens';
 import { OverviewScreen } from './screens/OverviewScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
+import { wipeVaultLocalState } from './document-native';
 import { useTheme } from './theme';
+import { useWorkspace } from './workspace';
 
+export type DocumentsStackParams = {
+  DocumentsHome: undefined;
+  DocumentCreate: undefined;
+  DocumentDetail: { documentId: string };
+};
 type MoreStackParams = { MoreList: undefined; Module: { id: AppModuleId } };
 type TabParams = {
   Overview: undefined;
+  Documents: undefined;
   Family: undefined;
   More: undefined;
   Settings: undefined;
@@ -25,13 +36,42 @@ type TabParams = {
 
 const Tabs = createBottomTabNavigator<TabParams>();
 const MoreStack = createNativeStackNavigator<MoreStackParams>();
+const DocumentsStack = createNativeStackNavigator<DocumentsStackParams>();
 
 const TAB_ICONS: Record<keyof TabParams, keyof typeof Ionicons.glyphMap> = {
   Overview: MODULE_ICONS.overview,
+  Documents: MODULE_ICONS.documents,
   Family: MODULE_ICONS.family,
   More: 'grid-outline',
   Settings: MODULE_ICONS.settings,
 };
+
+function DocumentsNavigator() {
+  const { activeFamily } = useWorkspace();
+  useEffect(() => {
+    void wipeVaultLocalState();
+  }, [activeFamily?.familyId]);
+
+  return (
+    <DocumentsStack.Navigator>
+      <DocumentsStack.Screen
+        name="DocumentsHome"
+        component={DocumentsHomeScreen}
+        options={{ headerShown: false }}
+      />
+      <DocumentsStack.Screen
+        name="DocumentCreate"
+        component={DocumentCreateScreen}
+        options={{ title: 'Add document' }}
+      />
+      <DocumentsStack.Screen
+        name="DocumentDetail"
+        component={DocumentDetailScreen}
+        options={{ title: 'Document' }}
+      />
+    </DocumentsStack.Navigator>
+  );
+}
 
 function MoreNavigator() {
   return (
@@ -82,6 +122,7 @@ export function AppNavigation() {
         })}
       >
         <Tabs.Screen name="Overview" component={OverviewScreen} />
+        <Tabs.Screen name="Documents" component={DocumentsNavigator} />
         <Tabs.Screen name="Family" component={FamilyScreen} />
         <Tabs.Screen name="More" component={MoreNavigator} />
         <Tabs.Screen name="Settings" component={SettingsScreen} />

@@ -6,6 +6,8 @@ import { EnvironmentStrip } from './src/environment-strip';
 import { AppNavigation } from './src/navigation';
 import { MfaScreen } from './src/screens/MfaScreen';
 import { SignInScreen } from './src/screens/SignInScreen';
+import { clearVaultSecrets } from './src/document-secrets';
+import { wipeVaultLocalState } from './src/document-native';
 import { useAssurance, useMyFamilies, useSession } from './src/session';
 import { supabase } from './src/supabase';
 import { useTheme } from './src/theme';
@@ -29,7 +31,11 @@ function Root() {
             email,
             families,
             reloadFamilies: reload,
-            signOut: () => void supabase?.auth.signOut(),
+            signOut: () => {
+              clearVaultSecrets();
+              void wipeVaultLocalState();
+              void supabase?.auth.signOut();
+            },
           }
         : null,
     [userId, email, families, reload],
