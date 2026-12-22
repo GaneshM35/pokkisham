@@ -683,6 +683,12 @@ These are already in force and are not reopened here:
 
 Approved by the product owner on 22 December 2026. Zerodha Console first, independent of broker credentials and Kite. The [adapter design and acceptance matrix](phase-6b-i-zerodha-report-design.md) governs evidence, versioning, security, preview, atomic confirmation, reconciliation and corrections. 6B must be compatible. 6B-I implementation approval is pending. It precedes 6C. 6G extends coverage.
 
+### Decision 22 — External execution identity across corrections
+
+Phase 6A.9 remediation approved 22 December 2026. The [implementation report](phase-6a-9-ledger-integrity-remediation.md) defines the database contract. Event UUIDs identify immutable postings. An account-scoped request key identifies a retry. Each non-null external identity belongs to one correction root for the life of the ledger, including after reversal. Correcting an identifier reserves both names for that chain.
+
+Scope is the account UUID, the trusted source namespace and its exact execution key. Manual entries use `manual`. For future imports the account represents a specific broker account. Derive the broker and execution namespace on the server from an approved mapping. Use verified disambiguators where required, such as segment, exchange or trading date. Keep the same execution namespace across report categories. Never treat order IDs, filenames or report periods as unique execution IDs. Decision 21 and the 6B-I parser approval gate remain in force.
+
 ## Sources cited
 
 - Income Tax Department, [Sale of Shares](https://www.incometaxindia.gov.in/sale-of-shares)

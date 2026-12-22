@@ -86,3 +86,7 @@ User approved the revised investment register and Phase 6A following assessment.
 - 6A.7 — Applied the five reviewed additive migrations on synthetic Tokyo development. Added private valuations, family quotes, joint creation, typed RPCs and authorization coverage. Local check passed 405 tests. Hosted schema fingerprint and investment concurrency passed in the main run (52 passed, 4 skipped after a transport error during notification setup). The targeted notification retry passed 4/4.
 
 - 6A.8 — [Foundation report](phase-6a-implementation-report.md) and handover. Completed with conditions. Phase 6B is next. Keep synthetic-only operation and commit each completed phase.
+
+## 2026-12-22 — Phase 6A.9 ledger integrity
+
+[Remediation report](phase-6a-9-ledger-integrity-remediation.md). Verified immutable execution claims through migration 20261224190000 in synthetic development. The initial lock failed before changes and the explicit transaction retry succeeded. Local 416 passed, hosted 57 passed, both post-deployment audits clean. Stop for review. Phase 6B remains blocked.

@@ -2,6 +2,10 @@
 
 22 December 2026 · Development only · Synthetic fixtures
 
+## 6A.9 follow-up
+
+The original partial index excluded replacement events. [The ledger integrity remediation](phase-6a-9-ledger-integrity-remediation.md) supersedes the original uniqueness description and records the independent verification. The original results below are the 6A.1–6A.8 baseline. Phase 6B awaits explicit approval.
+
 ## Scope and evidence
 
 The [approved design](phase-6-investment-architecture-assessment.md) and [implementation contracts](phase-6a-contracts.md) define the foundation. This phase adds database and shared TypeScript support. The web and mobile investment screens remain locked. Financial overview cards continue to use labelled sample values.

@@ -96,9 +96,13 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 - Five migrations through `20261224180000_investment_values.sql` applied to synthetic development. Local check passed 405 tests. Hosted 52 passed plus 4 on targeted retry. New migrations must sort after this version.
 - Investment screens remain locked and financial cards remain synthetic. No production, real data, market feeds or backup changes. Next product milestone is 6B.
 
-### 6B Indian equities and ETFs — IN PROGRESS
+### 6A.9 Ledger integrity remediation — COMPLETED
 
-Approved subject to successful 6A verification. Stop and report critical defects before implementation. Complete contracts, instruments, transactions, corporate actions and income, valuations, web, Android, verification and final report in sequence. Test, document and commit each subphase. Keep accounting and both UIs compatible with file evidence. Stop after 6B.
+[Remediation review](phase-6a-9-ledger-integrity-remediation.md). Migration `20261224190000_investment_execution_identity.sql` on synthetic development. Stop for product owner review. A separate explicit approval is required to resume 6B.
+
+### 6B Indian equities and ETFs — BLOCKED
+
+Await approval after the 6A.9 review. Stop and report critical defects before implementation. Complete contracts, instruments, transactions, corporate actions and income, valuations, web, Android, verification and final report in sequence. Test, document and commit each subphase. Keep accounting and both UIs compatible with file evidence. Stop after 6B.
 
 ### 6B-I Zerodha Report Import and Reconciliation — BLOCKED
 

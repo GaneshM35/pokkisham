@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { checkInvestmentRaces } from './investment-races';
 import { completeTotp } from './mfa';
 import { repoRoot, runRemoteSql, sqlUuid } from './remote-sql';
 
@@ -421,5 +422,8 @@ describe.skipIf(!enabled)(`hosted record authorization (run ${run})`, () => {
       (await clients.owner.from('investment_accounts').update({ privacy: 'family' }).eq('id', id))
         .error?.code,
     ).toBe('42501');
+  });
+  it('serializes competing execution identities and correction chains', async () => {
+    await checkInvestmentRaces(clients.owner, state.family, state.members.owner, run);
   });
 });

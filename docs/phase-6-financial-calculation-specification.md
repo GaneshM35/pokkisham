@@ -494,3 +494,9 @@ Member beneficial-owner amounts for one visible holding must add back to that ho
 ## File reconciliation — permanent decision 21
 
 Follow the [Zerodha-first adapter brief](phase-6b-i-zerodha-report-design.md). Count each confirmed execution, dividend and cash movement once across reports. Unknown costs remain unknown. Keep aggregate charges at original scope pending explicit allocation approval. Compare dated holdings and realized gains to broker statements without posting discrepancies or substituting broker tax P&L for WAC. Flag missing history, unclassified activity and unresolved differences before confirmation.
+
+## 6A.9 corrections and replay
+
+Every correction adds a reversal and replacement atomically. Exclude the reversal and its original from all economic calculations. Replay surviving records by trade date then sequence, including later disposals and fees, to rebuild cash, quantity, WAC, realized results and FIFO lots. Identity reservations are metadata and never enter balances. A failed correction must preserve every balance, lot, beneficial exposure, audit entry and prior claim. Use the ownership set applicable at the measurement date. A prior outbound transfer constrains replay until its dependent history is reversed.
+
+The [6A.9 worked regression](phase-6a-9-ledger-integrity-remediation.md) covers a conflicting correction, successive valid corrections and a partial sale. Reference matching does not replace account-scoped retry protection or the future cross-report reconciliation in decision 21.

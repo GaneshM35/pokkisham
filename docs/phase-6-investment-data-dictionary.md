@@ -270,7 +270,11 @@ Constraints:
 - posted financial fields are immutable
 - unknown opening cost stores null cost, never `0` as a substitute
 
-Indexes: `(account_id, trade_date, id)`, unique external reference per account and source where present.
+Indexes: `(account_id, trade_date, id)`, [6A.9](phase-6a-9-ledger-integrity-remediation.md) reserves each supplied reference per account and source for one immutable correction chain.
+
+### `private.investment_execution_claims` — 6A.9
+
+The primary key is `(account_id, source, external_reference)`. A composite foreign key binds the root event, account and family. The trigger maintains claims in the same transaction as posting. No client grants. Claims remain after reversal. Historical event rows stay immutable.
 
 ### `investment_event_lines`
 

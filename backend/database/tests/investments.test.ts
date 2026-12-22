@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { apportion, dec } from '../../../packages/business-logic/src/index';
 import { replayInvestmentLedger } from '../../../packages/business-logic/src/investments';
 import type { InvestmentEvent } from '../../../packages/shared-types/src/investments';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -474,4 +476,231 @@ it('copies opening shares as of the event and filters searches and aggregates', 
     ),
   ).toEqual([{ n: 0 }]);
   expect(await ledger(id, admin)).toEqual([]);
+});
+
+it('reserves an execution for the entire chain and rolls back every failed correction', async () => {
+  const a = await create(),
+    i = await instrument();
+  const buy = {
+    type: 'buy',
+    instrument: i,
+    quantity: '10',
+    price: '100',
+    date: '2021-01-02',
+    amount: '1000',
+    reference: 'EXEC-A',
+  };
+  const b = { ...buy, quantity: '5', amount: '500', reference: 'EXEC-B' };
+  await post(a, 'fund', { ...deposit, amount: '10000' });
+  const one = await post(a, 'one', buy);
+  const two = await post(a, 'two', b);
+  const initial = await ledger(a);
+  const firstLot = initial.find((e) => e.id === one)!.lines[0]!.id;
+  const holding = initial.find((e) => e.id === two)!.lines[0]!.holding!;
+  await db.as(owner, (s) =>
+    s.rpc('set_investment_owners', {
+      p_account: a,
+      p_holding: holding,
+      p_shares: JSON.stringify([
+        { member: person, share: '60' },
+        { member: manager, share: '40' },
+      ]),
+    }),
+  );
+  async function check(
+    cash: string,
+    units: string,
+    cost: string,
+    wac: string,
+    realized: string,
+    exposure: string,
+  ) {
+    const snapshot = replayInvestmentLedger(
+      'INR',
+      await ledger(a),
+      new Map([[holding, { currency: 'INR', amount: '100' }]]),
+    );
+    expect(snapshot.cash.amount).toBe(cash);
+    expect(snapshot.holdings).toHaveLength(1);
+    const h = snapshot.holdings[0]!;
+    expect(h.quantity).toBe(units);
+    expect(h.remainingCost.value?.amount).toBe(cost);
+    expect(dec(h.remainingCost.value!.amount).div(h.quantity).toFixed()).toBe(wac);
+    expect(h.realized.value?.amount).toBe(realized);
+    const shares = await db.as(owner, (s) =>
+      s.query<{ memberId: string; sharePercent: string }>(
+        'select member_id as "memberId",share_text as "sharePercent" from public.investment_holding_owners where holding_id=$1 and effective_to is null',
+        [holding],
+      ),
+    );
+    expect(apportion(h.currentValue.value!, shares, person).amount).toBe(exposure);
+    expect(await read(admin, a)).toEqual([]);
+    return h.lots;
+  }
+  const baseline = await check('8500', '15', '1500', '100', '0', '900');
+  const audits = () =>
+    db.root.query('select count(*)::int n from public.audit_logs where target_id=$1', [a]);
+  const before = await audits();
+  await expect(post(a, 'overlap', buy)).rejects.toMatchObject({ code: '23505' });
+  await expect(post(a, 'collision', buy, two)).rejects.toMatchObject({ code: '23505' });
+  await expect(post(a, 'remove', { ...b, reference: undefined }, two)).rejects.toThrow(/reference/);
+  await expect(post(a, 'bad', { ...b, reference: 'NEW', amount: '99999' }, two)).rejects.toThrow(
+    /negative/,
+  );
+  expect(await ledger(a)).toEqual(initial);
+  expect(await audits()).toEqual(before);
+  expect(await check('8500', '15', '1500', '100', '0', '900')).toEqual(baseline);
+  const change = { ...b, price: '130', amount: '650' };
+  const fixed = await post(a, 'fix', change, two);
+  expect(await post(a, 'fix', change, two)).toBe(fixed);
+  await expect(post(a, 'fix', { ...change, amount: '700' }, two)).rejects.toThrow(/conflict/);
+  await expect(post(a, 'other-fix', change, two)).rejects.toThrow();
+  expect(await check('8350', '15', '1650', '110', '0', '900')).toMatchObject([
+    { id: firstLot },
+    { cost: { value: { amount: '650' } } },
+  ]);
+  const renamed = await post(a, 'rename', { ...change, reference: 'NEW' }, fixed);
+  await expect(
+    post(a, 'overlapping-period', { ...change, reference: 'NEW' }),
+  ).rejects.toMatchObject({ code: '23505' });
+  await expect(
+    post(a, 'rename-collision', { ...buy, reference: 'NEW' }, one),
+  ).rejects.toMatchObject({ code: '23505' });
+  const latest = await post(a, 'again', change, renamed);
+  const newest = (await ledger(a)).find((e) => e.id === latest)!.lines[0]!.id;
+  expect(await check('8350', '15', '1650', '110', '0', '900')).toMatchObject([
+    { id: firstLot },
+    { id: newest },
+  ]);
+  const sale = await post(a, 'sale', {
+    type: 'sell',
+    date: '2021-01-03',
+    instrument: i,
+    quantity: '12',
+    amount: '1800',
+    fee: '10',
+    reference: 'SALE',
+  });
+  expect(await check('10140', '3', '330', '110', '470', '180')).toMatchObject([
+    { id: newest, quantity: '3', cost: { value: { amount: '390' } } },
+  ]);
+  await post(a, 'undo-sale', { type: 'reversal' }, sale);
+  await expect(post(a, 'reuse', { ...buy, reference: 'SALE' })).rejects.toMatchObject({
+    code: '23505',
+  });
+  await post(a, 'undo', { type: 'reversal' }, latest);
+  for (const reference of ['NEW', 'EXEC-B'])
+    await expect(post(a, 'reuse-' + reference, { ...buy, reference })).rejects.toMatchObject({
+      code: '23505',
+    });
+  expect(await check('9000', '10', '1000', '100', '0', '600')).toEqual([baseline[0]]);
+});
+it('separates missing identities, malformed input, accounts and retries', async () => {
+  const a = await create(),
+    b = await create();
+  for (const [index, reference] of [
+    null,
+    true,
+    123,
+    {},
+    [],
+    '',
+    '  ',
+    ' X',
+    'X ',
+    'X\n',
+    'A'.repeat(129),
+  ].entries()) {
+    await expect(post(a, 'invalid-' + index, { ...deposit, reference })).rejects.toThrow(
+      /reference/,
+    );
+  }
+  expect(await ledger(a)).toEqual([]);
+  await post(a, 'unidentified-1', deposit);
+  await post(a, 'unidentified-2', deposit);
+  const identified = { ...deposit, reference: 'NSE:synthetic/2021.01-1' };
+  for (const id of [a, b]) {
+    const event = await post(id, 'same-key', identified);
+    expect(await post(id, 'same-key', identified)).toEqual(event);
+  }
+  expect(replayInvestmentLedger('INR', await ledger(a)).cash.amount).toBe('15000');
+  expect(replayInvestmentLedger('INR', await ledger(b)).cash.amount).toBe('5000');
+  await expect(
+    db.as(owner, (s) => s.query('select * from private.investment_execution_claims')),
+  ).rejects.toThrow();
+  await expect(
+    db.root.query(
+      'update private.investment_execution_claims set external_reference=$1 where account_id=$2',
+      ['OTHER', a],
+    ),
+  ).rejects.toThrow(/immutable/);
+});
+it.each(['deposit', 'withdrawal', 'opening_position', 'buy', 'sell'])(
+  'enforces the same reference namespace for %s replacements',
+  async (type) => {
+    const a = await create(),
+      i = await instrument();
+    await post(a, 'cash', { ...deposit, reference: 'RESERVED' });
+    if (type === 'sell')
+      await post(a, 'open', {
+        type: 'opening_position',
+        instrument: i,
+        quantity: '2',
+        date: '2021-01-01',
+      });
+    const e = {
+      type,
+      date: '2021-01-02',
+      reference: 'ORIGINAL',
+      amount: '100',
+      ...(['deposit', 'withdrawal'].includes(type) ? {} : { instrument: i, quantity: '1' }),
+    };
+    const target = await post(a, 'target', e);
+    const before = await ledger(a);
+    await expect(
+      post(a, 'collision', { ...e, reference: 'RESERVED' }, target),
+    ).rejects.toMatchObject({ code: '23505' });
+    expect(await ledger(a)).toEqual(before);
+    await post(a, 'legitimate', e, target);
+    expect(replayInvestmentLedger('INR', await ledger(a))).toMatchObject({
+      cash: replayInvestmentLedger('INR', before).cash,
+    });
+  },
+);
+it('rejects untrusted corrections before checking execution references', async () => {
+  const a = await create(),
+    outsider = await db.createUser();
+  await createFamily(db, outsider, 'Other');
+  const e = { ...deposit, reference: 'PRIVATE' };
+  const target = await post(a, 'initial', e);
+  const args = { p_account: a, p_key: 'fix', p_event: JSON.stringify(e), p_correct: target };
+  const before = await ledger(a);
+  for (const u of [admin, outsider])
+    await expect(db.as(u, (s) => s.rpc('post_investment_event', args))).rejects.toMatchObject({
+      code: '42501',
+    });
+  await expect(
+    db.as(owner, (s) => s.rpc('post_investment_event', args), { aal: 'aal1' }),
+  ).rejects.toThrow(/authenticator/i);
+  const other = await create();
+  await expect(post(other, 'other', e, target)).rejects.toThrow();
+  await db.root.query("update auth.mfa_factors set status='unverified' where user_id=$1", [
+    owner.id,
+  ]);
+  try {
+    await expect(db.as(owner, (s) => s.rpc('post_investment_event', args))).rejects.toThrow(
+      /authenticator/i,
+    );
+    expect(await ledger(a)).toEqual([]);
+  } finally {
+    await db.root.query("update auth.mfa_factors set status='verified' where user_id=$1", [
+      owner.id,
+    ]);
+  }
+  expect(await ledger(a)).toEqual(before);
+});
+it('reconciles the populated synthetic ledger with the pre/post deployment read-only audit', async () => {
+  const sql = readFileSync(new URL('../hosted/ledger-integrity.sql', import.meta.url), 'utf8');
+  const [audit] = await db.root.query(sql);
+  expect(audit).toMatchObject({ failures: 0, issues: {} });
 });
