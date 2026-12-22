@@ -305,6 +305,77 @@ export interface Database {
         Update: NoWrites;
         Relationships: [];
       };
+      family_reminder_settings: {
+        Row: {
+          family_id: string;
+          timezone: string;
+          due_soon_days: number;
+          notice_hour: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
+      family_reminder_notice_offsets: {
+        Row: { family_id: string; offset_days: number };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
+      reminders: {
+        Row: {
+          id: string;
+          family_id: string;
+          title: string;
+          description: string | null;
+          kind: string;
+          due_on: string;
+          due_time: string | null;
+          timezone: string;
+          source_type: string | null;
+          source_document_id: string | null;
+          source_event: string | null;
+          privacy: RecordPrivacy;
+          managed_by_member_id: string;
+          assigned_to_member_id: string | null;
+          lifecycle: 'open' | 'completed' | 'dismissed' | 'cancelled';
+          completed_at: string | null;
+          completed_by_user_id: string | null;
+          dismissed_at: string | null;
+          dismissed_by_user_id: string | null;
+          cancelled_at: string | null;
+          cancel_reason: string | null;
+          replaces_reminder_id: string | null;
+          recurrence_rule: string | null;
+          created_by_user_id: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
+      reminder_owners: {
+        Row: {
+          id: string;
+          reminder_id: string;
+          family_id: string;
+          member_id: string;
+          created_at: string;
+          ended_at: string | null;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
+      reminder_notice_offsets: {
+        Row: { reminder_id: string; family_id: string; offset_days: number };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: {
@@ -430,6 +501,65 @@ export interface Database {
         Returns: undefined;
       };
       get_my_permissions: { Args: { p_family_id: string }; Returns: string[] };
+      create_reminder: {
+        Args: {
+          p_family_id: string;
+          p_title: string;
+          p_kind: string;
+          p_due_on: string;
+          p_description?: string | null;
+          p_due_time?: string | null;
+          p_timezone?: string | null;
+          p_privacy?: RecordPrivacy;
+          p_owner_member_ids?: string[] | null;
+          p_assigned_to_member_id?: string | null;
+          p_notice_offsets?: number[] | null;
+        };
+        Returns: string;
+      };
+      update_reminder: {
+        Args: {
+          p_reminder_id: string;
+          p_title: string;
+          p_kind: string;
+          p_description?: string | null;
+          p_due_time?: string | null;
+          p_timezone?: string | null;
+          p_assigned_to_member_id?: string | null;
+          p_notice_offsets?: number[] | null;
+        };
+        Returns: undefined;
+      };
+      reschedule_reminder: {
+        Args: { p_reminder_id: string; p_due_on: string };
+        Returns: undefined;
+      };
+      complete_reminder: { Args: { p_reminder_id: string }; Returns: undefined };
+      dismiss_reminder: { Args: { p_reminder_id: string }; Returns: undefined };
+      reopen_reminder: { Args: { p_reminder_id: string }; Returns: undefined };
+      cancel_reminder: { Args: { p_reminder_id: string }; Returns: undefined };
+      set_reminder_privacy: {
+        Args: { p_reminder_id: string; p_privacy: RecordPrivacy };
+        Returns: undefined;
+      };
+      set_reminder_owners: {
+        Args: { p_reminder_id: string; p_owner_member_ids: string[] };
+        Returns: undefined;
+      };
+      set_reminder_manager: {
+        Args: { p_reminder_id: string; p_member_id: string };
+        Returns: undefined;
+      };
+      update_family_reminder_settings: {
+        Args: {
+          p_family_id: string;
+          p_timezone: string;
+          p_due_soon_days: number;
+          p_notice_hour: number;
+          p_notice_offsets: number[];
+        };
+        Returns: undefined;
+      };
     };
     Enums: Record<never, never>;
     CompositeTypes: Record<never, never>;

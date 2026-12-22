@@ -21,6 +21,11 @@ const PROTECTED_TABLES = [
   'documents',
   'document_owners',
   'document_versions',
+  'family_reminder_settings',
+  'family_reminder_notice_offsets',
+  'reminders',
+  'reminder_owners',
+  'reminder_notice_offsets',
 ] as const;
 
 let db: TestDatabase;

@@ -6,6 +6,7 @@ export const REMINDER_KINDS = [
   'fd_maturity',
   'investment_maturity',
   'document_expiry',
+  'document_renewal',
   'tax_deadline',
   'other',
 ] as const;
@@ -18,9 +19,15 @@ export const REMINDER_KIND_LABELS: Record<ReminderKind, string> = {
   fd_maturity: 'FD maturity',
   investment_maturity: 'Investment maturity',
   document_expiry: 'Document expiry',
+  document_renewal: 'Document renewal',
   tax_deadline: 'Tax deadline',
   other: 'Reminder',
 };
+
+export const REMINDER_LIFECYCLES = ['open', 'completed', 'dismissed', 'cancelled'] as const;
+export type ReminderLifecycle = (typeof REMINDER_LIFECYCLES)[number];
+export type ReminderDisplayStatus =
+  'upcoming' | 'due_soon' | 'due_today' | 'overdue' | 'completed' | 'dismissed' | 'cancelled';
 
 /**
  * A financial obligation or event. A reminder is only completed when a member

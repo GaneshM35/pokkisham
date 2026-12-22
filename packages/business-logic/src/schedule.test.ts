@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FxRateTable, InsurancePolicySummary, Reminder } from '@pokkisham/shared-types';
 import { InvalidDateError, addDays, daysBetween, formatDate, todayIn } from './dates';
 import { annualisedPremium, summarizeCoverage } from './insurance';
-import { reminderStatus, upcomingReminders } from './reminders';
+import { reminderDisplayStatus, reminderStatus, upcomingReminders } from './reminders';
 
 describe('dates', () => {
   it('computes day differences across month and leap-year boundaries', () => {
@@ -17,6 +17,18 @@ describe('dates', () => {
 
   it('resolves "today" in India even when UTC is still on the previous day', () => {
     expect(todayIn('Asia/Kolkata', new Date('2026-12-17T20:00:00Z'))).toBe('2026-12-18');
+  });
+
+  it('keeps a date-only expiry on 31 December from shifting across UTC midnight', () => {
+    expect(todayIn('Asia/Kolkata', new Date('2026-12-31T18:29:00Z'))).toBe('2026-12-31');
+    expect(todayIn('Asia/Kolkata', new Date('2026-12-31T18:30:00Z'))).toBe('2027-01-01');
+    expect(daysBetween('2026-12-31', '2026-12-31')).toBe(0);
+  });
+
+  it('uses the IANA zone rather than a fixed offset when daylight saving applies', () => {
+    expect(todayIn('America/New_York', new Date('2026-03-08T06:30:00Z'))).toBe('2026-03-08');
+    expect(todayIn('America/New_York', new Date('2026-03-08T07:30:00Z'))).toBe('2026-03-08');
+    expect(todayIn('America/New_York', new Date('2026-11-01T05:30:00Z'))).toBe('2026-11-01');
   });
 
   it('formats dates deterministically', () => {
@@ -56,6 +68,23 @@ describe('reminders', () => {
       { windowDays: 60 },
     );
     expect(list.map((r) => r.id)).toEqual(['overdue', 'later']);
+  });
+
+  it('calculates upcoming, due soon, due today and overdue without storing those states', () => {
+    const open = { lifecycle: 'open' as const, dueOn: '2026-12-31' };
+    expect(reminderDisplayStatus(open, '2026-12-20')).toBe('upcoming');
+    expect(reminderDisplayStatus(open, '2026-12-24')).toBe('due_soon');
+    expect(reminderDisplayStatus(open, '2026-12-31')).toBe('due_today');
+    expect(reminderDisplayStatus(open, '2027-01-01')).toBe('overdue');
+    expect(reminderDisplayStatus({ ...open, lifecycle: 'completed' }, '2027-01-01')).toBe(
+      'completed',
+    );
+    expect(reminderDisplayStatus({ ...open, lifecycle: 'dismissed' }, '2026-12-31')).toBe(
+      'dismissed',
+    );
+    expect(reminderDisplayStatus({ ...open, lifecycle: 'cancelled' }, '2026-12-31')).toBe(
+      'cancelled',
+    );
   });
 });
 

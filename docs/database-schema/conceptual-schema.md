@@ -4,8 +4,10 @@ Status:
 
 - **Identity and family tables: implemented** in Milestone 2, with RLS and tests.
 - **Documents: implemented** in Milestone 3, including steward-only sharing.
-- **Financial, insurance and system tables: design only.** They arrive in later
-  milestones. Share-percentage totals wait for those tables.
+- **Reminders: foundation implemented** in Phase 5D.1. Scheduling, notifications
+  and Calendar UI are later Phase 5D milestones.
+- **Financial, insurance and remaining system tables: design only.** They arrive
+  in later milestones. Share-percentage totals wait for those tables.
 
 Conventions are in [`backend/database/README.md`](../../backend/database/README.md). Access
 rules are in [identity and access](../architecture/identity-and-access.md).
@@ -66,6 +68,22 @@ development project. The authorization migration is local until it is pushed the
 A renewal (for example, next year's insurance policy) is a new version with its own label
 and effective dates; the previous version stays available as history. Linking documents
 to a policy or asset (`document_relationships`) comes with those record tables.
+
+## Implemented tables (Phase 5D.1 · reminders)
+
+Migration `20261224100000_reminder_foundation.sql`. Scheduling and notification
+delivery are not included.
+
+| Table                            | Key columns / constraints                                                                                                                                                                                         |
+| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `family_reminder_settings`       | One row per family. `timezone` default `Asia/Kolkata`, `due_soon_days` default 7, `notice_hour` default 9.                                                                                                        |
+| `family_reminder_notice_offsets` | Configurable family default offsets. Seeded as 30, 15, 7, 3, 1 and 0.                                                                                                                                             |
+| `reminders`                      | Independent records. Optional `source_document_id` with a same-family FK. Stored lifecycle `open` / `completed` / `dismissed` / `cancelled`. Date-only `due_on`. Assignment does not grant access. Never deleted. |
+| `reminder_owners`                | Legal owners, ended rather than deleted.                                                                                                                                                                          |
+| `reminder_notice_offsets`        | Per-reminder notice schedule copied from the family default unless overridden.                                                                                                                                    |
+
+Generated document reminders store a generic label, not the document title. Date
+changes cancel the previous open occurrence and insert a replacement with lineage.
 
 ### Integrity rules worth knowing
 

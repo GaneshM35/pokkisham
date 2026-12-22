@@ -1,5 +1,13 @@
-import type { ISODate, Reminder, ReminderStatus } from '@pokkisham/shared-types';
+import type {
+  ISODate,
+  Reminder,
+  ReminderDisplayStatus,
+  ReminderLifecycle,
+  ReminderStatus,
+} from '@pokkisham/shared-types';
 import { daysBetween } from './dates';
+
+export const DEFAULT_DUE_SOON_DAYS = 7;
 
 /**
  * A reminder is completed only when a member has confirmed it. Passing the
@@ -40,4 +48,22 @@ export function upcomingReminders(
     .filter((r) => r.status !== 'completed' && r.daysUntilDue <= windowDays)
     .sort((a, b) => a.daysUntilDue - b.daysUntilDue);
   return limit === undefined ? views : views.slice(0, limit);
+}
+
+/**
+ * Display status for persisted reminders. Lifecycle is stored; due-soon,
+ * due-today, upcoming and overdue are calculated from the calendar due date
+ * in the reminder timezone. A passed date never auto-completes.
+ */
+export function reminderDisplayStatus(
+  reminder: { lifecycle: ReminderLifecycle; dueOn: ISODate },
+  today: ISODate,
+  dueSoonDays = DEFAULT_DUE_SOON_DAYS,
+): ReminderDisplayStatus {
+  if (reminder.lifecycle !== 'open') return reminder.lifecycle;
+  const days = daysBetween(today, reminder.dueOn);
+  if (days < 0) return 'overdue';
+  if (days === 0) return 'due_today';
+  if (days <= dueSoonDays) return 'due_soon';
+  return 'upcoming';
 }

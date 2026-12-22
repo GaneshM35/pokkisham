@@ -95,7 +95,8 @@ export async function incompleteRecordTables(root: Session): Promise<string[]> {
       where not exists (
         select 1 from pg_policies p
         where p.schemaname = 'public' and p.tablename = r.table_name and p.cmd = 'SELECT'
-          and (p.qual like '%can_view_record%' or p.qual like '%can_view_document%')
+          and (p.qual like '%can_view_record%' or p.qual like '%can_view_document%'
+               or p.qual like '%can_view_reminder%')
       )
       union all
       select table_name || ': edit guard' from records r
@@ -104,14 +105,15 @@ export async function incompleteRecordTables(root: Session): Promise<string[]> {
         where p.schemaname = 'public' and p.tablename = r.table_name
           and p.cmd in ('UPDATE', 'ALL')
           and (coalesce(p.qual, '') || coalesce(p.with_check, ''))
-              ~ 'can_edit_record|can_edit_document'
+              ~ 'can_edit_record|can_edit_document|can_edit_reminder'
       )
       and not exists (
         -- RPC-only tables have no client UPDATE grant; edits still go through
         -- a function that calls the shared edit helper.
         select 1 from pg_proc proc
         join pg_namespace ns on ns.oid = proc.pronamespace
-        where ns.nspname = 'public' and proc.prosrc ~ 'can_edit_document|can_edit_record'
+        where ns.nspname = 'public'
+          and proc.prosrc ~ 'can_edit_document|can_edit_record|can_edit_reminder'
           and proc.prosrc ~ r.table_name
       )
       union all

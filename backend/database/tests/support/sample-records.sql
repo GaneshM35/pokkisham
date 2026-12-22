@@ -89,6 +89,10 @@ begin
     return (select coalesce(array_agg(member_id), '{}') from public.document_owners
             where document_id = p_record_id and ended_at is null);
   end if;
+  if p_record_type = 'reminder' then
+    return (select coalesce(array_agg(member_id), '{}') from public.reminder_owners
+            where reminder_id = p_record_id and ended_at is null);
+  end if;
   if p_record_type = 'sample_record' then
     return (select coalesce(array_agg(member_id), '{}') from public.sample_record_owners
             where record_id = p_record_id);
@@ -107,6 +111,9 @@ as $$
 begin
   if p_record_type = 'document' then
     return (select managed_by_member_id from public.documents where id = p_record_id);
+  end if;
+  if p_record_type = 'reminder' then
+    return (select managed_by_member_id from public.reminders where id = p_record_id);
   end if;
   if p_record_type = 'sample_record' then
     return (select managed_by_member_id from public.sample_records where id = p_record_id);
@@ -129,6 +136,12 @@ begin
       select d.family_id, d.privacy, d.archived_at is not null
       from public.documents d
       where d.id = p_record_id;
+  end if;
+  if p_record_type = 'reminder' then
+    return query
+      select r.family_id, r.privacy, r.lifecycle = 'cancelled'
+      from public.reminders r
+      where r.id = p_record_id;
   end if;
   if p_record_type = 'sample_record' then
     return query

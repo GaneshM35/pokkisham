@@ -55,6 +55,7 @@ user's JWT claims, exactly like PostgREST does.
 | `tests/record-access.test.ts`        | Record privacy levels, ownership and aggregates via a reference table   |
 | `tests/record-authorization.test.ts` | Grant, revoke, steward-only ownership, admin isolation and audit        |
 | `tests/documents.test.ts`            | Document privacy, versions, and storage authorization                   |
+| `tests/reminders.test.ts`            | Reminder privacy, lifecycle, document date history and MFA              |
 | `tests/support/sample-records.sql`   | **Test-only** reference record table showing the required RLS wiring    |
 
 When adding a record table in a later milestone, copy the wiring from
