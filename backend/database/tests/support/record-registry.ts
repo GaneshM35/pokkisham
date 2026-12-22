@@ -96,7 +96,7 @@ export async function incompleteRecordTables(root: Session): Promise<string[]> {
         select 1 from pg_policies p
         where p.schemaname = 'public' and p.tablename = r.table_name and p.cmd = 'SELECT'
           and (p.qual like '%can_view_record%' or p.qual like '%can_view_document%'
-               or p.qual like '%can_view_reminder%')
+               or p.qual like '%can_view_reminder%' or p.qual like '%can_view_investment%')
       )
       union all
       select table_name || ': edit guard' from records r
