@@ -89,10 +89,15 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 - **Approved on 22 December 2026:** Revised decisions 1–20 and Phase 6A. Market-data licences not approved. Backup gate unchanged
 - **Next:** 6A foundation
 
-### 6A–6G Implementation
+### 6A Foundation — IN PROGRESS
+
+- 6A.1 completed. [Implementation contracts](phase-6a-contracts.md) refine the 20 approved decisions. Baseline check passed 387 tests.
+- Next steps are account foundations, ownership, ledger, accounting, transfers and authorization verification. No hosted changes yet.
+
+### 6B–6G Implementation
 
 - **Status:** NOT STARTED
-- **Objective:** Foundation, Indian equities, mutual funds, performance, international, other investments, import
+- **Objective:** Indian equities, mutual funds, performance, international, other investments, import
 - **Approval:** 6A approved. Commit each completed phase separately.
 
 ## Later milestones
