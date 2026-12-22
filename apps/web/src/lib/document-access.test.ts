@@ -70,6 +70,7 @@ describe('documents navigation', () => {
   it('unlocks Documents without enabling investments or insurance', () => {
     const byId = Object.fromEntries(NAV_ITEMS.map((item) => [item.id, item.available]));
     expect(byId.documents).toBe(true);
+    expect(byId.calendar).toBe(true);
     expect(byId.investments).toBe(false);
     expect(byId.insurance).toBe(false);
     expect(OTHER).toBeTruthy();

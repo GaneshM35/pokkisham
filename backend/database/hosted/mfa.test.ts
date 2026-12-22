@@ -47,6 +47,7 @@ commit;`);
     const families = `(select id from public.families where created_by_user_id = ${sqlUuid(user.id)})`;
     runRemoteSql(`begin;
 delete from public.record_access_grants where family_id in ${families};
+delete from public.notifications where family_id in ${families};
 delete from public.family_reminder_notice_offsets where family_id in ${families};
 delete from public.family_reminder_settings where family_id in ${families};
 delete from public.family_invitations where family_id in ${families};

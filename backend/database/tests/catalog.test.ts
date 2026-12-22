@@ -87,6 +87,7 @@ describe('database catalogue', () => {
       'family_memberships',
       'family_reminder_notice_offsets',
       'family_reminder_settings',
+      'notifications',
       'owner_access_confirmations',
       'permissions',
       'record_access_grants',

@@ -14,6 +14,17 @@ import {
   documentPrivacySchema,
   grantIdSchema,
   parseDocumentTags,
+  createReminderSchema,
+  familyReminderSettingsSchema,
+  notificationIdSchema,
+  parseNoticeOffsets,
+  reminderGrantSchema,
+  reminderIdSchema,
+  reminderManagerSchema,
+  reminderOwnersSchema,
+  reminderPrivacySchema,
+  rescheduleReminderSchema,
+  updateReminderSchema,
   profileSchema,
   updateDocumentMetadataSchema,
   updateDocumentSchema,
@@ -385,4 +396,227 @@ export async function setCurrentDocumentVersion(input: {
   });
   if (error) return failed(error);
   return { ok: true, message: 'Current version updated.' };
+}
+
+export async function createReminder(input: {
+  familyId: string;
+  title: string;
+  kind: string;
+  dueOn: string;
+  description: string;
+  dueTime: string;
+  timezone: string;
+  privacy: string;
+  ownerMemberIds: string[];
+  assignedToMemberId: string;
+  noticeOffsets: number[];
+}): Promise<ActionResult<{ reminderId: string }>> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = createReminderSchema.safeParse({
+    ...input,
+    noticeOffsets: parseNoticeOffsets(input.noticeOffsets),
+  });
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { data: reminderId, error } = await supabase.rpc('create_reminder', {
+    p_family_id: parsed.data.familyId,
+    p_title: parsed.data.title,
+    p_kind: parsed.data.kind,
+    p_due_on: parsed.data.dueOn,
+    p_description: parsed.data.description,
+    p_due_time: parsed.data.dueTime,
+    p_timezone: parsed.data.timezone,
+    p_privacy: parsed.data.privacy,
+    p_owner_member_ids: parsed.data.ownerMemberIds,
+    p_assigned_to_member_id: parsed.data.assignedToMemberId,
+    p_notice_offsets: parsed.data.noticeOffsets,
+  });
+  if (error || !reminderId) return failed(error);
+  return { ok: true, data: { reminderId } };
+}
+
+export async function updateReminder(input: {
+  reminderId: string;
+  title: string;
+  kind: string;
+  description: string;
+  dueTime: string;
+  timezone: string;
+  assignedToMemberId: string;
+  noticeOffsets: number[];
+  dueOn?: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = updateReminderSchema.safeParse({
+    ...input,
+    noticeOffsets: parseNoticeOffsets(input.noticeOffsets),
+    dueOn: input.dueOn?.trim() ? input.dueOn : undefined,
+  });
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('update_reminder', {
+    p_reminder_id: parsed.data.reminderId,
+    p_title: parsed.data.title,
+    p_kind: parsed.data.kind,
+    p_description: parsed.data.description,
+    p_due_time: parsed.data.dueTime,
+    p_timezone: parsed.data.timezone,
+    p_assigned_to_member_id: parsed.data.assignedToMemberId,
+    p_notice_offsets: parsed.data.noticeOffsets,
+  });
+  if (error) return failed(error);
+  if (parsed.data.dueOn) {
+    const rescheduled = rescheduleReminderSchema.safeParse({
+      reminderId: parsed.data.reminderId,
+      dueOn: parsed.data.dueOn,
+    });
+    if (!rescheduled.success) return invalidFields(rescheduled.error);
+    const result = await supabase.rpc('reschedule_reminder', {
+      p_reminder_id: rescheduled.data.reminderId,
+      p_due_on: rescheduled.data.dueOn,
+    });
+    if (result.error) return failed(result.error);
+  }
+  return { ok: true, message: 'Reminder saved.' };
+}
+
+async function reminderLifecycle(
+  reminderId: string,
+  rpc: 'complete_reminder' | 'dismiss_reminder' | 'reopen_reminder' | 'cancel_reminder',
+  message: string,
+): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = reminderIdSchema.safeParse({ reminderId });
+  if (!parsed.success) return INVALID;
+  const { error } = await supabase.rpc(rpc, { p_reminder_id: parsed.data.reminderId });
+  if (error) return failed(error);
+  return { ok: true, message };
+}
+
+export async function completeReminder(reminderId: string): Promise<ActionResult> {
+  return reminderLifecycle(
+    reminderId,
+    'complete_reminder',
+    'Marked complete. The source record was not changed.',
+  );
+}
+
+export async function dismissReminder(reminderId: string): Promise<ActionResult> {
+  return reminderLifecycle(reminderId, 'dismiss_reminder', 'Reminder dismissed.');
+}
+
+export async function reopenReminder(reminderId: string): Promise<ActionResult> {
+  return reminderLifecycle(reminderId, 'reopen_reminder', 'Reminder reopened.');
+}
+
+export async function cancelReminder(reminderId: string): Promise<ActionResult> {
+  return reminderLifecycle(reminderId, 'cancel_reminder', 'Reminder cancelled. History is kept.');
+}
+
+export async function setReminderPrivacy(input: {
+  reminderId: string;
+  privacy: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = reminderPrivacySchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('set_reminder_privacy', {
+    p_reminder_id: parsed.data.reminderId,
+    p_privacy: parsed.data.privacy,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Privacy updated.' };
+}
+
+export async function setReminderOwners(input: {
+  reminderId: string;
+  ownerMemberIds: string[];
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = reminderOwnersSchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('set_reminder_owners', {
+    p_reminder_id: parsed.data.reminderId,
+    p_owner_member_ids: parsed.data.ownerMemberIds,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Owners updated.' };
+}
+
+export async function setReminderManager(input: {
+  reminderId: string;
+  memberId: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = reminderManagerSchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('set_reminder_manager', {
+    p_reminder_id: parsed.data.reminderId,
+    p_member_id: parsed.data.memberId,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Manager updated.' };
+}
+
+export async function grantReminderAccess(input: {
+  reminderId: string;
+  granteeMemberId: string;
+  accessLevel: string;
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = reminderGrantSchema.safeParse(input);
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('grant_record_access', {
+    p_record_type: 'reminder',
+    p_record_id: parsed.data.reminderId,
+    p_grantee_member_id: parsed.data.granteeMemberId,
+    p_access_level: parsed.data.accessLevel,
+  });
+  if (error) return failed(error);
+  return {
+    ok: true,
+    message: 'Access granted. Assignment still does not grant visibility.',
+  };
+}
+
+export async function markNotificationRead(notificationId: string): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = notificationIdSchema.safeParse({ notificationId });
+  if (!parsed.success) return INVALID;
+  const { error } = await supabase.rpc('mark_notification_read', {
+    p_notification_id: parsed.data.notificationId,
+  });
+  if (error) return failed(error);
+  return { ok: true };
+}
+
+export async function updateFamilyReminderSettings(input: {
+  familyId: string;
+  timezone: string;
+  dueSoonDays: string | number;
+  noticeHour: string | number;
+  noticeOffsets: number[];
+}): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = familyReminderSettingsSchema.safeParse({
+    ...input,
+    noticeOffsets: parseNoticeOffsets(input.noticeOffsets),
+  });
+  if (!parsed.success) return invalidFields(parsed.error);
+  const { error } = await supabase.rpc('update_family_reminder_settings', {
+    p_family_id: parsed.data.familyId,
+    p_timezone: parsed.data.timezone,
+    p_due_soon_days: parsed.data.dueSoonDays,
+    p_notice_hour: parsed.data.noticeHour,
+    p_notice_offsets: parsed.data.noticeOffsets,
+  });
+  if (error) return failed(error);
+  return { ok: true, message: 'Reminder settings saved.' };
+}
+
+export async function revokeReminderAccess(grantId: string): Promise<ActionResult> {
+  if (!supabase) return NOT_SIGNED_IN;
+  const parsed = grantIdSchema.safeParse({ grantId });
+  if (!parsed.success) return INVALID;
+  const { error } = await supabase.rpc('revoke_record_access', { p_grant_id: parsed.data.grantId });
+  if (error) return failed(error);
+  return { ok: true, message: 'Access revoked.' };
 }

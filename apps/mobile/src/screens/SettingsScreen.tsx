@@ -12,10 +12,12 @@ import {
 import { AuthenticatorSettings } from '../authenticator-settings';
 import { Badge, Card, FamilySwitcher, Message, ScreenTitle, styles } from '../components';
 import { loadAuditLog, loadProfileName, useLoader, type FamilyDetails } from '../family-data';
+import { loadFamilyReminderSettings } from '../reminder-data';
 import { Button, Section } from '../forms';
 import type { MobileFamily } from '../session';
 import {
   CustomRoleForm,
+  FamilyReminderSettingsForm,
   FamilySettingsForm,
   PasswordResetLinkForm,
   ProfileForm,
@@ -173,6 +175,11 @@ function WorkspaceSettings({
         )}
       </Card>
 
+      <ReminderSettingsCard
+        familyId={family.familyId}
+        canManage={permissions.includes('manage_family')}
+      />
+
       <Card
         title="Roles and permissions"
         subtitle="Data permissions apply only to records a person can already see. Administration permissions never reveal anyone’s records."
@@ -201,6 +208,38 @@ function WorkspaceSettings({
         <AuditLogCard familyId={family.familyId} details={details} />
       )}
     </>
+  );
+}
+
+function ReminderSettingsCard({ familyId, canManage }: { familyId: string; canManage: boolean }) {
+  const settings = useLoader(familyId, loadFamilyReminderSettings);
+  return (
+    <Card
+      title="Reminder notices"
+      subtitle="Family timezone, due-soon window and in-app notice schedule. Notices never include private titles."
+    >
+      {settings.state.status === 'loading' ? (
+        <ActivityIndicator />
+      ) : settings.state.status === 'error' ? (
+        <Message>Could not load reminder settings.</Message>
+      ) : canManage ? (
+        <FamilyReminderSettingsForm
+          key={`${familyId}:${settings.state.data.timezone}:${settings.state.data.noticeHour}`}
+          familyId={familyId}
+          timezone={settings.state.data.timezone}
+          dueSoonDays={settings.state.data.dueSoonDays}
+          noticeHour={settings.state.data.noticeHour}
+          noticeOffsets={settings.state.data.noticeOffsets}
+          onDone={() => settings.refresh(true)}
+        />
+      ) : (
+        <Message>
+          Timezone {settings.state.data.timezone}. Due soon within {settings.state.data.dueSoonDays}{' '}
+          days. Notices after {settings.state.data.noticeHour}:00. Only members with the workspace
+          settings permission can change these.
+        </Message>
+      )}
+    </Card>
   );
 }
 

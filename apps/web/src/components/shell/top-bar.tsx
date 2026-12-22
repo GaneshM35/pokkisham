@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Check, ChevronDown, LogOut, Plus, Settings } from 'lucide-react';
+import { Bell, Check, ChevronDown, LogOut, Plus, Settings } from 'lucide-react';
 import { switchFamily } from '@/app/(app)/actions';
 import { signOut } from '@/app/(auth)/actions';
 import { LogoMark } from '@/components/brand/logo';
@@ -14,10 +14,12 @@ export function TopBar({
   user,
   memberships,
   active,
+  unreadNotifications = 0,
 }: {
   user: CurrentUser;
   memberships: WorkspaceMembership[];
   active: WorkspaceMembership;
+  unreadNotifications?: number;
 }) {
   return (
     <header className="sticky top-0 z-20 border-b border-border bg-background/90 backdrop-blur">
@@ -64,7 +66,21 @@ export function TopBar({
           </div>
         </Popover>
 
-        <div className="ml-auto">
+        <div className="ml-auto flex items-center gap-1">
+          <Link
+            href="/notifications"
+            className="relative rounded-md p-2 text-text-muted hover:bg-surface-muted hover:text-text"
+            aria-label={
+              unreadNotifications > 0
+                ? `Notifications, ${unreadNotifications} unread`
+                : 'Notifications'
+            }
+          >
+            <Bell className="size-5" aria-hidden />
+            {unreadNotifications > 0 && (
+              <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />
+            )}
+          </Link>
           <Popover
             label="Account menu"
             align="right"

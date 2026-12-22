@@ -611,3 +611,84 @@ describe('document reminder foundation', () => {
     expect(audit[0]!.metadata).toEqual({ kind: 'tax_deadline', generated: false });
   });
 });
+
+describe('document reminder integration', () => {
+  it('does not recreate a completed reminder when the document date is unchanged', async () => {
+    const w = await world();
+    const doc = await createDocument(w.priya, w.familyId);
+    await setDates(w.priya, doc, '2026-12-31', null);
+    const [open] = await db.root.query<{ id: string }>(
+      `select id from public.reminders
+       where source_document_id = $1 and source_event = 'expiry' and lifecycle = 'open'`,
+      [doc],
+    );
+    await db.as(w.priya, (s) => s.rpc('complete_reminder', { p_reminder_id: open!.id }));
+    await setDates(w.priya, doc, '2026-12-31', null);
+    const rows = await db.root.query<{ lifecycle: string; due_on: string }>(
+      `select lifecycle, due_on::text as due_on from public.reminders
+       where source_document_id = $1 and source_event = 'expiry' order by created_at`,
+      [doc],
+    );
+    expect(rows).toEqual([{ lifecycle: 'completed', due_on: '2026-12-31' }]);
+  });
+
+  it('creates a new open reminder after completion when the document date later changes', async () => {
+    const w = await world();
+    const doc = await createDocument(w.priya, w.familyId);
+    await setDates(w.priya, doc, '2026-12-31', null);
+    const [open] = await db.root.query<{ id: string }>(
+      `select id from public.reminders
+       where source_document_id = $1 and lifecycle = 'open'`,
+      [doc],
+    );
+    await db.as(w.priya, (s) => s.rpc('complete_reminder', { p_reminder_id: open!.id }));
+    await setDates(w.priya, doc, '2027-06-30', null);
+    const rows = await db.root.query<{
+      lifecycle: string;
+      due_on: string;
+      replaces_reminder_id: string | null;
+    }>(
+      `select lifecycle, due_on::text as due_on, replaces_reminder_id
+       from public.reminders where source_document_id = $1 order by created_at`,
+      [doc],
+    );
+    expect(rows).toEqual([
+      { lifecycle: 'completed', due_on: '2026-12-31', replaces_reminder_id: null },
+      { lifecycle: 'open', due_on: '2027-06-30', replaces_reminder_id: open!.id },
+    ]);
+  });
+
+  it('backfills dated documents idempotently and stays unavailable to clients', async () => {
+    const w = await world();
+    const doc = await createDocument(w.priya, w.familyId);
+    await db.root.query(
+      `update public.documents set expires_on = '2026-12-31', renewal_on = '2026-12-01' where id = $1`,
+      [doc],
+    );
+    expect(
+      await db.root.query(`select id from public.reminders where source_document_id = $1`, [doc]),
+    ).toEqual([]);
+
+    await db.root.query(`select private.backfill_document_reminders()`);
+    const first = await db.root.query<{ source_event: string; due_on: string; lifecycle: string }>(
+      `select source_event, due_on::text as due_on, lifecycle
+       from public.reminders where source_document_id = $1 order by source_event`,
+      [doc],
+    );
+    expect(first).toEqual([
+      { source_event: 'expiry', due_on: '2026-12-31', lifecycle: 'open' },
+      { source_event: 'renewal', due_on: '2026-12-01', lifecycle: 'open' },
+    ]);
+
+    await db.root.query(`select private.backfill_document_reminders()`);
+    const second = await db.root.query(
+      `select id from public.reminders where source_document_id = $1`,
+      [doc],
+    );
+    expect(second).toHaveLength(2);
+
+    await expect(
+      db.as(w.priya, (s) => s.query(`select private.backfill_document_reminders()`)),
+    ).rejects.toThrow(/permission denied/i);
+  });
+});

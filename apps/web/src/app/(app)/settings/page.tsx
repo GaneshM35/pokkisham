@@ -9,6 +9,7 @@ import {
 import { MfaSettings } from '@/components/settings/mfa-settings';
 import {
   CustomRoleForm,
+  FamilyReminderSettingsForm,
   FamilySettingsForm,
   PasswordResetLinkForm,
   ProfileForm,
@@ -18,6 +19,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { auditLabel } from '@/lib/audit-labels';
 import { loadFamilyRoles } from '@/lib/family-data';
+import { loadFamilyReminderSettings } from '@/lib/reminder-data';
 import { createSupabaseServerClient } from '@/lib/supabase/server';
 import { requireWorkspace } from '@/lib/workspace';
 
@@ -40,7 +42,7 @@ export default async function SettingsPage() {
     .filter((factor) => factor.status === 'verified')
     .map((factor) => ({ id: factor.id, name: factor.friendly_name || 'Authenticator app' }));
 
-  const [roles, audit, people] = await Promise.all([
+  const [roles, audit, people, reminderSettings] = await Promise.all([
     loadFamilyRoles(familyId),
     canAudit
       ? supabase
@@ -56,6 +58,7 @@ export default async function SettingsPage() {
           .select('display_name, linked_user_id')
           .eq('family_id', familyId)
       : Promise.resolve({ data: [] as never[] }),
+    loadFamilyReminderSettings(familyId),
   ]);
   const nameByUser = new Map(
     (people.data ?? []).flatMap((p) =>
@@ -108,6 +111,30 @@ export default async function SettingsPage() {
           </CardBody>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader
+          title="Reminder notices"
+          description="Family timezone, due-soon window and in-app notice schedule. Notices never include private titles."
+        />
+        <CardBody>
+          {permissions.has('manage_family') ? (
+            <FamilyReminderSettingsForm
+              familyId={familyId}
+              timezone={reminderSettings.timezone}
+              dueSoonDays={reminderSettings.dueSoonDays}
+              noticeHour={reminderSettings.noticeHour}
+              noticeOffsets={reminderSettings.noticeOffsets}
+            />
+          ) : (
+            <p className="text-sm text-text-muted">
+              Timezone {reminderSettings.timezone}. Due soon within {reminderSettings.dueSoonDays}{' '}
+              days. Notices after {reminderSettings.noticeHour}:00. Only members with the workspace
+              settings permission can change these.
+            </p>
+          )}
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader

@@ -22,33 +22,55 @@ export const MODULE_ICONS: Record<AppModuleId, IconName> = {
   settings: 'settings-outline',
 };
 
-export function MoreScreen({ onOpen }: { onOpen: (id: AppModuleId) => void }) {
+export function MoreScreen({ onOpen }: { onOpen: (id: AppModuleId | 'notifications') => void }) {
   const { c } = useTheme();
   return (
     <ScrollView contentContainerStyle={styles.screen}>
       <View
         style={[styles.card, { backgroundColor: c.surface, borderColor: c.border, padding: 0 }]}
       >
-        {MORE_MODULES.map((m, i) => (
+        <Pressable
+          onPress={() => onOpen('notifications')}
+          accessibilityRole="button"
+          accessibilityLabel="Notifications"
+          style={({ pressed }) => ({
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            paddingHorizontal: 16,
+            paddingVertical: 14,
+            backgroundColor: pressed ? c.surfaceMuted : 'transparent',
+          })}
+        >
+          <Ionicons name="notifications-outline" size={20} color={c.primary} />
+          <Text style={{ flex: 1, color: c.text, fontSize: 15 }}>Notifications</Text>
+          <Text style={{ color: c.textSubtle, fontSize: 12 }}>Open</Text>
+          <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
+        </Pressable>
+        {MORE_MODULES.map((m) => (
           <Pressable
             key={m.id}
             onPress={() => onOpen(m.id)}
             accessibilityRole="button"
-            accessibilityLabel={`${m.label}, coming in milestone ${m.milestone}`}
+            accessibilityLabel={
+              m.id === 'calendar' ? m.label : `${m.label}, coming in milestone ${m.milestone}`
+            }
             style={({ pressed }) => ({
               flexDirection: 'row',
               alignItems: 'center',
               gap: 12,
               paddingHorizontal: 16,
               paddingVertical: 14,
-              borderTopWidth: i === 0 ? 0 : 1,
+              borderTopWidth: 1,
               borderTopColor: c.border,
               backgroundColor: pressed ? c.surfaceMuted : 'transparent',
             })}
           >
             <Ionicons name={MODULE_ICONS[m.id]} size={20} color={c.primary} />
             <Text style={{ flex: 1, color: c.text, fontSize: 15 }}>{m.label}</Text>
-            <Text style={{ color: c.textSubtle, fontSize: 12 }}>Milestone {m.milestone}</Text>
+            <Text style={{ color: c.textSubtle, fontSize: 12 }}>
+              {m.id === 'calendar' ? 'Open' : `Milestone ${m.milestone}`}
+            </Text>
             <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
           </Pressable>
         ))}

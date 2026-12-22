@@ -7,9 +7,11 @@ import {
   SUPPORTED_CURRENCIES,
   type Permission,
 } from '@pokkisham/shared-types';
+import { DEFAULT_NOTICE_OFFSETS } from '@pokkisham/validation';
 import {
   createCustomRole,
   sendMyPasswordResetLink,
+  updateFamilyReminderSettings,
   updateFamilySettings,
   updateProfile,
 } from './actions';
@@ -119,6 +121,93 @@ export function FamilySettingsForm({
         }}
       >
         Save workspace
+      </Button>
+    </View>
+  );
+}
+
+export function FamilyReminderSettingsForm({
+  familyId,
+  timezone,
+  dueSoonDays,
+  noticeHour,
+  noticeOffsets,
+  onDone,
+}: {
+  familyId: string;
+  timezone: string;
+  dueSoonDays: number;
+  noticeHour: number;
+  noticeOffsets: number[];
+  onDone: () => void;
+}) {
+  const [zone, setZone] = useState(timezone);
+  const [soon, setSoon] = useState(String(dueSoonDays));
+  const [hour, setHour] = useState(String(noticeHour));
+  const [offsets, setOffsets] = useState(noticeOffsets);
+  const { result, busy, submit } = useAction(updateFamilyReminderSettings);
+  const offsetOptions = [...new Set([...DEFAULT_NOTICE_OFFSETS, ...noticeOffsets])].sort(
+    (a, b) => b - a,
+  );
+  return (
+    <View style={{ gap: 12 }}>
+      <TextField
+        label="Family timezone"
+        value={zone}
+        onChangeText={setZone}
+        hint="Due dates stay date-only. Notices use this timezone and the notice hour."
+        error={fieldError(result, 'timezone')}
+      />
+      <TextField
+        label="Due-soon days"
+        value={soon}
+        onChangeText={setSoon}
+        keyboardType="number-pad"
+        error={fieldError(result, 'dueSoonDays')}
+      />
+      <TextField
+        label="Notice hour"
+        value={hour}
+        onChangeText={setHour}
+        keyboardType="number-pad"
+        hint="Family-local hour, 0 to 23."
+        error={fieldError(result, 'noticeHour')}
+      />
+      {offsetOptions.map((offset) => (
+        <Checkbox
+          key={offset}
+          label={offset === 0 ? 'Due date' : offset === 1 ? '1 day' : `${offset} days`}
+          checked={offsets.includes(offset)}
+          onChange={(checked) =>
+            setOffsets((current) =>
+              checked ? [...current, offset] : current.filter((value) => value !== offset),
+            )
+          }
+        />
+      ))}
+      {fieldError(result, 'noticeOffsets') && (
+        <Text style={{ color: '#b42318', fontSize: 12 }}>
+          {fieldError(result, 'noticeOffsets')}
+        </Text>
+      )}
+      <FormMessage result={result} />
+      <Button
+        size="sm"
+        variant="secondary"
+        busy={busy}
+        busyLabel="Saving…"
+        onPress={async () => {
+          const next = await submit({
+            familyId,
+            timezone: zone,
+            dueSoonDays: soon,
+            noticeHour: hour,
+            noticeOffsets: offsets,
+          });
+          if (next.ok) onDone();
+        }}
+      >
+        Save reminder settings
       </Button>
     </View>
   );

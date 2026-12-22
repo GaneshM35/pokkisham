@@ -1,0 +1,54 @@
+# Pokkisham development constitution
+
+Read this file and [`docs/development-roadmap.md`](docs/development-roadmap.md) before starting new work.
+
+Pokkisham is a private family wealth platform: investments, insurance, documents, liabilities, reminders and net worth, with per-member ownership and privacy.
+
+## Architecture
+
+- Web: Next.js and TypeScript in `apps/web`
+- Mobile: Expo / React Native in `apps/mobile`
+- Backend: Supabase Auth, PostgreSQL RLS, Edge Functions
+- Shared packages: types, business logic, validation, API client, UI tokens
+- Do not introduce another backend framework or a paid service without approval
+
+## Security rules
+
+- Family Admin has no automatic access to another member’s private records
+- Legal ownership is distinct from login identity and record management
+- RLS and server-side checks protect every family record
+- Protected data requires verified TOTP and AAL2
+- Clients have `SELECT` only; writes go through audited security-definer RPCs
+- Document Storage stays private; downloads use short-lived authorized URLs
+- Assignment never grants visibility
+- Never expose service-role credentials to web or mobile clients
+- Never weaken MFA, RLS or privacy to make a feature easier
+
+## Environments
+
+- Development project: `twtznzcaqaihjwlwyhqn` (Tokyo). Synthetic data only
+- Production is off-limits unless the user explicitly approves a specific operation
+- Always pass `--target development`. Never trust the CLI default or linked project
+- The CLI may label the development project “production”; that is not our environment
+- Never use real family financial data or documents
+
+## Backup gate
+
+Operational two-copy backup is not approved. Continue with synthetic data. Do not change backup encryption, retention or recovery infrastructure without approval.
+
+## Approval gates
+
+Stop and ask before production changes, paid services, destructive data changes, privacy or MFA weakening, real family data, backup changes, or exposing private data externally.
+
+## Coding and testing
+
+- Keep financial calculations in shared business logic and avoid floating-point money
+- Prefer additive migrations
+- Add positive and negative authorization tests
+- Run `npm run check` for local work
+- Run `npm run test:hosted` only against development
+- Never mark a milestone complete without evidence
+
+## Autonomous work
+
+Inspect the repository, implement the next approved roadmap milestone, test it, document it, and continue unless an approval gate is involved. Do not restart completed work.

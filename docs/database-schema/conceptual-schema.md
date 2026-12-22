@@ -4,8 +4,8 @@ Status:
 
 - **Identity and family tables: implemented** in Milestone 2, with RLS and tests.
 - **Documents: implemented** in Milestone 3, including steward-only sharing.
-- **Reminders: foundation implemented** in Phase 5D.1. Scheduling, notifications
-  and Calendar UI are later Phase 5D milestones.
+- **Reminders: foundation, document sync, Calendar UI, in-app notifications and**
+  Phase 5D QA implemented. iOS remains unverified.
 - **Financial, insurance and remaining system tables: design only.** They arrive
   in later milestones. Share-percentage totals wait for those tables.
 
@@ -71,8 +71,9 @@ to a policy or asset (`document_relationships`) comes with those record tables.
 
 ## Implemented tables (Phase 5D.1 · reminders)
 
-Migration `20261224100000_reminder_foundation.sql`. Scheduling and notification
-delivery are not included.
+Migration `20261224100000_reminder_foundation.sql`. Document sync is
+`20261224120000_document_reminder_integration.sql`. In-app notifications are
+`20261224130000_in_app_notifications.sql`.
 
 | Table                            | Key columns / constraints                                                                                                                                                                                         |
 | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -81,9 +82,12 @@ delivery are not included.
 | `reminders`                      | Independent records. Optional `source_document_id` with a same-family FK. Stored lifecycle `open` / `completed` / `dismissed` / `cancelled`. Date-only `due_on`. Assignment does not grant access. Never deleted. |
 | `reminder_owners`                | Legal owners, ended rather than deleted.                                                                                                                                                                          |
 | `reminder_notice_offsets`        | Per-reminder notice schedule copied from the family default unless overridden.                                                                                                                                    |
+| `notifications`                  | In-app notice rows. Identifiers and schedule only. No titles or bodies. Recipient reads require AAL2 and current reminder visibility. Never deleted by clients.                                                   |
 
 Generated document reminders store a generic label, not the document title. Date
 changes cancel the previous open occurrence and insert a replacement with lineage.
+The development scheduler calls `private.materialize_due_notifications()` through
+SQL-only `pg_cron`. Production scheduling is not enabled.
 
 ### Integrity rules worth knowing
 

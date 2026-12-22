@@ -1,30 +1,37 @@
-import { MONTH_SHORT_NAMES, type FamilyOverview } from '@pokkisham/business-logic';
-import { REMINDER_KIND_LABELS } from '@pokkisham/shared-types';
-import { Amount } from '@/components/ui/amount';
-import { Badge } from '@/components/ui/badge';
+import Link from 'next/link';
+import { MONTH_SHORT_NAMES, formatDate } from '@pokkisham/business-logic';
+import { ReminderStatusBadge } from '@/components/reminders/reminder-status-badge';
 import { Card, CardBody, CardFooter, CardHeader } from '@/components/ui/card';
+import type { ReminderListItem } from '@/lib/reminder-data';
+import { reminderKindLabel } from '@/lib/reminder-labels';
 
-function StatusBadge({ status, days }: { status: string; days: number }) {
-  if (status === 'overdue') {
-    return <Badge variant="negative">Overdue {Math.abs(days)}d · unconfirmed</Badge>;
-  }
-  if (status === 'due_today') return <Badge variant="warning">Due today</Badge>;
-  return <Badge variant={days <= 7 ? 'accent' : 'neutral'}>In {days} days</Badge>;
-}
-
-export function RemindersCard({ data }: { data: FamilyOverview }) {
+export function RemindersCard({
+  reminders,
+  today,
+}: {
+  reminders: ReminderListItem[];
+  today: string;
+}) {
   return (
     <Card className="flex flex-col">
-      <CardHeader title="Upcoming reminders" description="Overdue and next 45 days" />
+      <CardHeader
+        title="Upcoming reminders"
+        description="Overdue and next 45 days. Visible records only."
+        action={
+          <Link href="/calendar" className="text-xs text-primary hover:underline">
+            Open calendar
+          </Link>
+        }
+      />
       <CardBody className="flex-1">
-        {data.reminders.length === 0 ? (
+        {reminders.length === 0 ? (
           <p className="text-sm text-text-muted">Nothing due in the next 45 days.</p>
         ) : (
           <ul className="space-y-3.5">
-            {data.reminders.map((r) => {
-              const [, month = '1', day = '1'] = r.dueDate.split('-');
+            {reminders.map((reminder) => {
+              const [, month = '1', day = '1'] = reminder.dueOn.split('-');
               return (
-                <li key={r.id} className="flex items-start gap-3">
+                <li key={reminder.id} className="flex items-start gap-3">
                   <div className="flex w-10 shrink-0 flex-col items-center rounded-md border border-border py-1 leading-none">
                     <span className="text-[10px] font-medium text-text-muted uppercase">
                       {MONTH_SHORT_NAMES[Number(month) - 1]}
@@ -33,18 +40,19 @@ export function RemindersCard({ data }: { data: FamilyOverview }) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <p className="text-sm font-medium text-text">{r.title}</p>
-                      <StatusBadge status={r.status} days={r.daysUntilDue} />
+                      <Link
+                        href={`/calendar/${reminder.id}`}
+                        className="text-sm font-medium text-text hover:underline"
+                      >
+                        {reminder.displayTitle}
+                      </Link>
+                      <ReminderStatusBadge
+                        status={reminder.displayStatus}
+                        daysUntilDue={reminder.daysUntilDue}
+                      />
                     </div>
                     <p className="mt-0.5 text-xs text-text-muted">
-                      {REMINDER_KIND_LABELS[r.kind]}
-                      {r.ownerName && ` · ${r.ownerName}`}
-                      {r.amount && (
-                        <>
-                          {' · '}
-                          <Amount value={r.amount} decimals={0} />
-                        </>
-                      )}
+                      {reminderKindLabel(reminder.kind)} · {formatDate(reminder.dueOn)}
                     </p>
                   </div>
                 </li>
@@ -53,7 +61,10 @@ export function RemindersCard({ data }: { data: FamilyOverview }) {
           </ul>
         )}
       </CardBody>
-      <CardFooter>Reminders are only marked done when a family member confirms them.</CardFooter>
+      <CardFooter>
+        Reminders are only marked done when a family member confirms them. Today is{' '}
+        {formatDate(today)}.
+      </CardFooter>
     </Card>
   );
 }

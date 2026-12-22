@@ -1,6 +1,8 @@
-import { useMemo } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { useCallback, useMemo } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import {
   D,
   MONTH_SHORT_NAMES,
@@ -14,7 +16,6 @@ import {
   type FamilyOverview,
 } from '@pokkisham/business-logic';
 import { createDemoDataset } from '@pokkisham/demo-data';
-import { REMINDER_KIND_LABELS } from '@pokkisham/shared-types';
 import {
   Avatar,
   Badge,
@@ -25,19 +26,36 @@ import {
   Stat,
   styles,
 } from '../components';
+import { useLoader } from '../family-data';
+import { loadOverviewReminders, type ReminderListItem } from '../reminder-data';
+import { reminderKindLabel } from '../reminder-labels';
 import { useTheme } from '../theme';
 import { useWorkspace } from '../workspace';
+import type { TabParams } from '../navigation';
+import { ReminderStatusBadge } from './ReminderBits';
 
 const compact = { compact: true } as const;
 
+async function loadLiveReminders(familyId: string) {
+  return loadOverviewReminders(familyId);
+}
+
 export function OverviewScreen() {
   const { c } = useTheme();
-  const { account } = useWorkspace();
+  const { account, activeFamily } = useWorkspace();
   const { snapshot, data } = useMemo(() => {
     const today = todayIn();
     const snapshot = createDemoDataset(today);
     return { snapshot, data: buildFamilyOverview(snapshot, today) };
   }, []);
+  const reminderKey = account && activeFamily ? activeFamily.familyId : null;
+  const liveReminders = useLoader(reminderKey, loadLiveReminders);
+  const refreshReminders = liveReminders.refresh;
+  useFocusEffect(
+    useCallback(() => {
+      refreshReminders(true);
+    }, [refreshReminders]),
+  );
 
   return (
     <SafeAreaView
@@ -50,13 +68,17 @@ export function OverviewScreen() {
           title="Family overview"
           subtitle={`Values as of ${formatDate(data.fx.asOf)} · USD converted at ₹${data.fx.rates.USD}`}
         />
-        {snapshot.isDemo && <DemoBanner notice={snapshot.notice} />}
+        {snapshot.isDemo && (
+          <DemoBanner
+            notice={`${snapshot.notice} Reminder dates below are live authorized records.`}
+          />
+        )}
 
         <Kpis data={data} />
         <AllocationCard data={data} />
         <FamilyBreakdownCard data={data} />
         <InsuranceCard data={data} />
-        <RemindersCard data={data} />
+        <RemindersCard state={liveReminders.state} />
         <ActivityCard data={data} />
 
         {!account && (
@@ -288,30 +310,58 @@ function InsuranceCard({ data }: { data: FamilyOverview }) {
   );
 }
 
-function ReminderStatus({ status, days }: { status: string; days: number }) {
-  if (status === 'overdue') {
-    return <Badge label={`Overdue ${Math.abs(days)}d · unconfirmed`} tone="negative" />;
-  }
-  if (status === 'due_today') return <Badge label="Due today" tone="warning" />;
-  return <Badge label={`In ${days} days`} tone={days <= 7 ? 'accent' : 'neutral'} />;
-}
-
-function RemindersCard({ data }: { data: FamilyOverview }) {
+function RemindersCard({
+  state,
+}: {
+  state:
+    | { status: 'loading' }
+    | { status: 'error' }
+    | {
+        status: 'ready';
+        data: { today: string; timezone: string; reminders: ReminderListItem[] };
+      };
+}) {
   const { c } = useTheme();
+  const navigation = useNavigation<BottomTabNavigationProp<TabParams>>();
+  const reminders = state.status === 'ready' ? state.data.reminders : [];
   return (
     <Card
       title="Upcoming reminders"
       subtitle="Overdue and next 45 days"
+      action={
+        <Pressable
+          onPress={() => navigation.navigate('More', { screen: 'CalendarHome' })}
+          accessibilityRole="button"
+          accessibilityLabel="Open calendar"
+        >
+          <Text style={{ color: c.primary, fontSize: 12 }}>Open calendar</Text>
+        </Pressable>
+      }
       footer="Reminders are only marked done when a family member confirms them."
     >
-      {data.reminders.length === 0 ? (
+      {state.status === 'loading' ? (
+        <Text style={{ color: c.textMuted, fontSize: 13 }}>Loading authorized reminders…</Text>
+      ) : state.status === 'error' ? (
+        <Text style={{ color: c.textMuted, fontSize: 13 }}>Could not load reminders.</Text>
+      ) : reminders.length === 0 ? (
         <Text style={{ color: c.textMuted, fontSize: 13 }}>Nothing due in the next 45 days.</Text>
       ) : (
         <View style={{ gap: 14 }}>
-          {data.reminders.map((r) => {
-            const [, month = '1', day = '1'] = r.dueDate.split('-');
+          {reminders.map((r) => {
+            const [, month = '1', day = '1'] = r.dueOn.split('-');
             return (
-              <View key={r.id} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+              <Pressable
+                key={r.id}
+                onPress={() =>
+                  navigation.navigate('More', {
+                    screen: 'ReminderDetail',
+                    params: { reminderId: r.id },
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={r.displayTitle}
+                style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}
+              >
                 <View
                   style={{
                     width: 40,
@@ -353,21 +403,15 @@ function RemindersCard({ data }: { data: FamilyOverview }) {
                     }}
                   >
                     <Text style={{ color: c.text, fontSize: 14, fontWeight: '500' }}>
-                      {r.title}
+                      {r.displayTitle}
                     </Text>
-                    <ReminderStatus status={r.status} days={r.daysUntilDue} />
+                    <ReminderStatusBadge status={r.displayStatus} daysUntilDue={r.daysUntilDue} />
                   </View>
                   <Text style={{ color: c.textMuted, fontSize: 12 }}>
-                    {[
-                      REMINDER_KIND_LABELS[r.kind],
-                      r.ownerName,
-                      r.amount && formatMoney(r.amount, { decimals: 0 }),
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
+                    {reminderKindLabel(r.kind)}
                   </Text>
                 </View>
-              </View>
+              </Pressable>
             );
           })}
         </View>

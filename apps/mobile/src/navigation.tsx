@@ -5,10 +5,12 @@ import {
   DarkTheme,
   DefaultTheme,
   NavigationContainer,
+  type NavigatorScreenParams,
   type Theme as NavigationTheme,
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { APP_MODULES, type AppModuleId } from '@pokkisham/shared-types';
+import { CalendarHomeScreen } from './screens/CalendarHomeScreen';
 import { DocumentCreateScreen } from './screens/DocumentCreateScreen';
 import { DocumentDetailScreen } from './screens/DocumentDetailScreen';
 import { DocumentEditScreen } from './screens/DocumentEditScreen';
@@ -16,7 +18,12 @@ import { DocumentShareScreen } from './screens/DocumentShareScreen';
 import { DocumentsHomeScreen } from './screens/DocumentsHomeScreen';
 import { FamilyScreen } from './screens/FamilyScreen';
 import { MODULE_ICONS, ModuleScreen, MoreScreen } from './screens/MoreScreens';
+import { NotificationsScreen } from './screens/NotificationsScreen';
 import { OverviewScreen } from './screens/OverviewScreen';
+import { ReminderCreateScreen } from './screens/ReminderCreateScreen';
+import { ReminderDetailScreen } from './screens/ReminderDetailScreen';
+import { ReminderEditScreen } from './screens/ReminderEditScreen';
+import { ReminderShareScreen } from './screens/ReminderShareScreen';
 import { SettingsScreen } from './screens/SettingsScreen';
 import { wipeVaultLocalState } from './document-native';
 import { useTheme } from './theme';
@@ -29,12 +36,21 @@ export type DocumentsStackParams = {
   DocumentEdit: { documentId: string };
   DocumentShare: { documentId: string };
 };
-type MoreStackParams = { MoreList: undefined; Module: { id: AppModuleId } };
-type TabParams = {
+export type MoreStackParams = {
+  MoreList: undefined;
+  Module: { id: AppModuleId };
+  CalendarHome: undefined;
+  Notifications: undefined;
+  ReminderCreate: undefined;
+  ReminderDetail: { reminderId: string };
+  ReminderEdit: { reminderId: string };
+  ReminderShare: { reminderId: string };
+};
+export type TabParams = {
   Overview: undefined;
-  Documents: undefined;
+  Documents: NavigatorScreenParams<DocumentsStackParams> | undefined;
   Family: undefined;
-  More: undefined;
+  More: NavigatorScreenParams<MoreStackParams> | undefined;
   Settings: undefined;
 };
 
@@ -91,8 +107,46 @@ function MoreNavigator() {
   return (
     <MoreStack.Navigator>
       <MoreStack.Screen name="MoreList" options={{ title: 'More' }}>
-        {({ navigation }) => <MoreScreen onOpen={(id) => navigation.navigate('Module', { id })} />}
+        {({ navigation }) => (
+          <MoreScreen
+            onOpen={(id) => {
+              if (id === 'calendar') navigation.navigate('CalendarHome');
+              else if (id === 'notifications') navigation.navigate('Notifications');
+              else navigation.navigate('Module', { id });
+            }}
+          />
+        )}
       </MoreStack.Screen>
+      <MoreStack.Screen
+        name="CalendarHome"
+        component={CalendarHomeScreen}
+        options={{ headerShown: false }}
+      />
+      <MoreStack.Screen
+        name="Notifications"
+        component={NotificationsScreen}
+        options={{ headerShown: false }}
+      />
+      <MoreStack.Screen
+        name="ReminderCreate"
+        component={ReminderCreateScreen}
+        options={{ title: 'Add reminder' }}
+      />
+      <MoreStack.Screen
+        name="ReminderDetail"
+        component={ReminderDetailScreen}
+        options={{ title: 'Reminder' }}
+      />
+      <MoreStack.Screen
+        name="ReminderEdit"
+        component={ReminderEditScreen}
+        options={{ title: 'Edit reminder' }}
+      />
+      <MoreStack.Screen
+        name="ReminderShare"
+        component={ReminderShareScreen}
+        options={{ title: 'Sharing' }}
+      />
       <MoreStack.Screen
         name="Module"
         options={({ route }) => ({
@@ -138,7 +192,16 @@ export function AppNavigation() {
         <Tabs.Screen name="Overview" component={OverviewScreen} />
         <Tabs.Screen name="Documents" component={DocumentsNavigator} />
         <Tabs.Screen name="Family" component={FamilyScreen} />
-        <Tabs.Screen name="More" component={MoreNavigator} />
+        <Tabs.Screen
+          name="More"
+          component={MoreNavigator}
+          listeners={({ navigation }) => ({
+            tabPress: (event) => {
+              event.preventDefault();
+              navigation.navigate('More', { screen: 'MoreList' });
+            },
+          })}
+        />
         <Tabs.Screen name="Settings" component={SettingsScreen} />
       </Tabs.Navigator>
     </NavigationContainer>

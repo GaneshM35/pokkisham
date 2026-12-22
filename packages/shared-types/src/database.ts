@@ -376,6 +376,28 @@ export interface Database {
         Update: NoWrites;
         Relationships: [];
       };
+      notifications: {
+        Row: {
+          id: string;
+          family_id: string;
+          reminder_id: string;
+          recipient_user_id: string;
+          recipient_member_id: string;
+          channel: 'in_app';
+          offset_days: number;
+          occurrence_on: string;
+          status: 'pending' | 'delivered' | 'failed' | 'cancelled';
+          deliver_after: string;
+          delivered_at: string | null;
+          attempt_count: number;
+          last_error_code: string | null;
+          read_at: string | null;
+          created_at: string;
+        };
+        Insert: NoWrites;
+        Update: NoWrites;
+        Relationships: [];
+      };
     };
     Views: Record<never, never>;
     Functions: {
@@ -558,6 +580,10 @@ export interface Database {
           p_notice_hour: number;
           p_notice_offsets: number[];
         };
+        Returns: undefined;
+      };
+      mark_notification_read: {
+        Args: { p_notification_id: string };
         Returns: undefined;
       };
     };

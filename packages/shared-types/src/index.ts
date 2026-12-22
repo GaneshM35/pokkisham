@@ -5,6 +5,7 @@ export * from './insurance';
 export * from './activity';
 export * from './modules';
 export * from './audit';
+export * from './notifications';
 export type { FamilySnapshot } from './snapshot';
 export type {
   Database,

@@ -107,6 +107,22 @@ function asListItem(row: {
   };
 }
 
+export async function loadFamilyPeople(familyId: string): Promise<DocumentPerson[]> {
+  const db = client();
+  const { data, error } = await db
+    .from('family_members')
+    .select('id, display_name, owner_access_pending, linked_user_id')
+    .eq('family_id', familyId)
+    .order('display_name');
+  if (error) throw new Error('Could not load family people');
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    displayName: row.display_name,
+    ownerAccessPending: row.owner_access_pending,
+    linkedUserId: row.linked_user_id,
+  }));
+}
+
 export async function loadVaultContext(familyId: string, userId: string): Promise<VaultContext> {
   const db = client();
   const [people, membership, activeMemberships, permissions] = await Promise.all([

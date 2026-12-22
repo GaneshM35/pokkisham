@@ -1,0 +1,82 @@
+# Development roadmap
+
+Status values: NOT STARTED, IN PROGRESS, BLOCKED, COMPLETED, COMPLETED WITH CONDITIONS.
+
+Read [`AGENTS.md`](../AGENTS.md) before implementing new work.
+
+## Completed foundation
+
+| ID           | Objective                                     | Status                    |
+| ------------ | --------------------------------------------- | ------------------------- |
+| M1–M2        | Monorepo, auth, family workspaces, RLS        | COMPLETED                 |
+| M3 / Phase 4 | MFA, backups tooling, local restore rehearsal | COMPLETED WITH CONDITIONS |
+| Phase 5A–5C  | Document vault on web and Android             | COMPLETED WITH CONDITIONS |
+
+Outstanding from earlier work: iOS unverified; operational two-copy backup pending; signed URLs remain valid until 60-second expiry; no cleanup job for expired pending uploads.
+
+## Phase 5D — Reminders and expiry notifications
+
+### 5D.1 Database and secure reminder foundation
+
+- **Status:** COMPLETED
+- **Objective:** Independent reminder records, lifecycle, RLS, MFA, audited RPCs
+- **Evidence:** [`docs/phase-5d1-implementation-report.md`](phase-5d1-implementation-report.md). Local `npm run check` 361 tests; hosted 50 tests
+- **Database:** `20261224100000_reminder_foundation.sql`, `20261224110000_reminder_login_deletion.sql`
+- **Security:** Family Admin has no private override; assignment does not grant access; AAL2 required
+- **Outstanding:** Backfill of existing dated documents was deferred to 5D.2
+- **Next:** 5D.2
+
+### 5D.2 Document reminder integration
+
+- **Status:** COMPLETED
+- **Objective:** Automatic expiry and renewal reminders, date-change history, duplicate prevention, backfill
+- **Evidence:** [`docs/phase-5d2-implementation-report.md`](phase-5d2-implementation-report.md). Local 364 tests; hosted 51 tests
+- **Database:** `20261224120000_document_reminder_integration.sql`
+- **Security:** Backfill is not executable by clients. Completing a reminder still does not change the document
+- **Outstanding:** Reminder UI, scheduling and notifications
+- **Next:** 5D.3
+
+### 5D.3 Web reminder experience
+
+- **Status:** COMPLETED WITH CONDITIONS
+- **Objective:** Calendar unlock, list/detail/create, complete/dismiss/cancel, live overview reminders
+- **Evidence:** [`docs/phase-5d3-implementation-report.md`](phase-5d3-implementation-report.md). Local 373 tests; hosted 51 tests; signed-in web QA with a synthetic account
+- **Database:** No new migration
+- **Security:** Reads stay on RLS. Writes stay on audited RPCs. Family Admin still has no private override. Completing a reminder does not change the document
+- **Outstanding:** Scheduling, notifications, iOS unverified
+- **Next:** 5D.4
+
+### 5D.4 Android reminder experience
+
+- **Status:** COMPLETED WITH CONDITIONS
+- **Objective:** Matching Android flows. Do not claim iOS verification without a device/simulator pass
+- **Evidence:** [`docs/phase-5d4-implementation-report.md`](phase-5d4-implementation-report.md). Hosted 51 tests; Android emulator QA with a synthetic account
+- **Database:** No new migration
+- **Security:** Reads stay on RLS. Writes stay on audited RPCs. Family Admin still has no private override. Completing a reminder does not change the document
+- **Outstanding:** Scheduling, notifications, iOS unverified
+- **Next:** 5D.5
+
+### 5D.5 Scheduling and in-app notifications
+
+- **Status:** COMPLETED WITH CONDITIONS
+- **Objective:** In-app notifications only, generic text, SQL-only `pg_cron` on development
+- **Evidence:** [`docs/phase-5d5-implementation-report.md`](phase-5d5-implementation-report.md). Local 387 tests; hosted 55 tests; web and Android QA with synthetic accounts
+- **Database:** `20261224130000_in_app_notifications.sql`. `pg_cron` enabled on development only, outside the migration
+- **Security:** Notices store ids only. RLS requires the recipient, AAL2, current reminder visibility and an open reminder. Family Admin has no private override
+- **Outstanding:** iOS unverified; production scheduling off; email/push deferred
+- **Approval:** Development `pg_cron` was already approved and has been applied only to `twtznzcaqaihjwlwyhqn`
+- **Next:** 5D.6
+
+### 5D.6 Final security and cross-platform QA
+
+- **Status:** COMPLETED WITH CONDITIONS
+- **Objective:** Authorization, MFA, privacy, scheduling idempotency, web/Android consistency
+- **Evidence:** [`docs/phase-5d6-final-qa-report.md`](phase-5d6-final-qa-report.md). Local 387 tests; hosted 55 tests; development RLS and cron read-back; web and Android QA from 5D.5
+- **Database:** No new migration
+- **Security:** Family Admin still has no private override. AAL2 remains required. Notices stay generic until the authorized reminder is opened
+- **Outstanding:** iOS unverified; backup gate; production scheduling off
+- **Next:** Later product milestones. Real family data remains blocked
+
+## Later milestones
+
+Investments, insurance, liabilities, live net worth, reports, imports and production remain later work. Real family data stays blocked by the backup gate.

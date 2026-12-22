@@ -26,6 +26,7 @@ const PROTECTED_TABLES = [
   'reminders',
   'reminder_owners',
   'reminder_notice_offsets',
+  'notifications',
 ] as const;
 
 let db: TestDatabase;

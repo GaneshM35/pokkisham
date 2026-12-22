@@ -11,10 +11,12 @@ import {
 import { sendMyPasswordResetLink } from '@/app/(auth)/actions';
 import {
   createCustomRole,
+  updateFamilyReminderSettings,
   updateFamilySettings,
   updateProfile,
 } from '@/app/(app)/settings/actions';
 import { FormMessage, SubmitButton, fieldError } from '@/components/forms/form-controls';
+import { NoticeOffsetFields } from '@/components/reminders/notice-offset-fields';
 import { SelectField, TextField } from '@/components/ui/field';
 import { IDLE } from '@/lib/action-state';
 
@@ -87,6 +89,66 @@ export function FamilySettingsForm({
       <FormMessage state={state} />
       <SubmitButton variant="secondary" size="sm" pendingLabel="Saving…">
         Save workspace
+      </SubmitButton>
+    </form>
+  );
+}
+
+export function FamilyReminderSettingsForm({
+  familyId,
+  timezone,
+  dueSoonDays,
+  noticeHour,
+  noticeOffsets,
+}: {
+  familyId: string;
+  timezone: string;
+  dueSoonDays: number;
+  noticeHour: number;
+  noticeOffsets: number[];
+}) {
+  const [state, action] = useActionState(updateFamilyReminderSettings, IDLE);
+  return (
+    <form action={action} className="space-y-3" noValidate>
+      <input type="hidden" name="familyId" value={familyId} />
+      <TextField
+        label="Family timezone"
+        name="timezone"
+        defaultValue={timezone}
+        required
+        hint="Due dates stay date-only. Notices use this timezone and the notice hour."
+        error={fieldError(state, 'timezone')}
+      />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField
+          label="Due-soon days"
+          name="dueSoonDays"
+          type="number"
+          min={1}
+          max={90}
+          defaultValue={dueSoonDays}
+          required
+          error={fieldError(state, 'dueSoonDays')}
+        />
+        <TextField
+          label="Notice hour"
+          name="noticeHour"
+          type="number"
+          min={0}
+          max={23}
+          defaultValue={noticeHour}
+          required
+          hint="Family-local hour, 0 to 23."
+          error={fieldError(state, 'noticeHour')}
+        />
+      </div>
+      <NoticeOffsetFields selected={noticeOffsets} />
+      {fieldError(state, 'noticeOffsets') && (
+        <p className="text-xs text-negative">{fieldError(state, 'noticeOffsets')}</p>
+      )}
+      <FormMessage state={state} />
+      <SubmitButton variant="secondary" size="sm" pendingLabel="Saving…">
+        Save reminder settings
       </SubmitButton>
     </form>
   );

@@ -72,6 +72,7 @@ function cleanupSql(): string {
   const families = `(select id from public.families where name like 'E2E ${run} %')`;
   return `begin;
 delete from public.record_access_grants where family_id in ${families};
+delete from public.notifications where family_id in ${families};
 delete from public.family_reminder_notice_offsets where family_id in ${families};
 delete from public.family_reminder_settings where family_id in ${families};
 delete from public.family_invitations where family_id in ${families};

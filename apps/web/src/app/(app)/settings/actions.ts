@@ -1,7 +1,13 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { customRoleSchema, familySettingsSchema, profileSchema } from '@pokkisham/validation';
+import {
+  customRoleSchema,
+  familyReminderSettingsSchema,
+  familySettingsSchema,
+  parseNoticeOffsets,
+  profileSchema,
+} from '@pokkisham/validation';
 import {
   databaseErrorState,
   fieldErrorState,
@@ -45,6 +51,31 @@ export async function updateFamilySettings(
 
   revalidatePath('/', 'layout');
   return { status: 'success', message: 'Workspace settings saved.' };
+}
+
+export async function updateFamilyReminderSettings(
+  _prev: ActionState,
+  formData: FormData,
+): Promise<ActionState> {
+  const parsed = familyReminderSettingsSchema.safeParse({
+    ...formValues(formData),
+    noticeOffsets: parseNoticeOffsets(formData.getAll('noticeOffsets')),
+  });
+  if (!parsed.success) return fieldErrorState(parsed.error);
+
+  const supabase = await createSupabaseServerClient();
+  const { error } = await supabase.rpc('update_family_reminder_settings', {
+    p_family_id: parsed.data.familyId,
+    p_timezone: parsed.data.timezone,
+    p_due_soon_days: parsed.data.dueSoonDays,
+    p_notice_hour: parsed.data.noticeHour,
+    p_notice_offsets: parsed.data.noticeOffsets,
+  });
+  if (error) return databaseErrorState(error);
+
+  revalidatePath('/settings');
+  revalidatePath('/calendar');
+  return { status: 'success', message: 'Reminder settings saved.' };
 }
 
 export async function createCustomRole(

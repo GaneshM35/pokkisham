@@ -273,6 +273,32 @@ describe.skipIf(!enabled)(`hosted reminders (run ${run})`, () => {
     expect(doc.data).toEqual({ expires_on: '2027-06-30', renewal_on: '2026-12-01' });
   });
 
+  it('does not recreate a completed document reminder when the same dates are saved again', async () => {
+    const open = await clients.owner
+      .from('reminders')
+      .select('id')
+      .eq('source_document_id', state.documentId)
+      .eq('source_event', 'expiry')
+      .eq('lifecycle', 'open')
+      .single();
+    await rpcOk(clients.owner, 'complete_reminder', { p_reminder_id: open.data!.id });
+    await rpcOk(clients.owner, 'set_document_metadata', {
+      p_document_id: state.documentId,
+      p_expires_on: '2027-06-30',
+      p_renewal_on: '2026-12-01',
+    });
+    const expiry = await clients.owner
+      .from('reminders')
+      .select('lifecycle, due_on')
+      .eq('source_document_id', state.documentId)
+      .eq('source_event', 'expiry')
+      .order('created_at');
+    expect(expiry.data).toEqual([
+      { lifecycle: 'cancelled', due_on: '2026-12-31' },
+      { lifecycle: 'completed', due_on: '2027-06-30' },
+    ]);
+  });
+
   it('requires MFA for reminder reads', async () => {
     const passwordOnly = createClient(url, publishableKey, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
