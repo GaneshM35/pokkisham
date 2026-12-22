@@ -89,10 +89,12 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 - **Approved on 22 December 2026:** Revised decisions 1–20 and Phase 6A. Market-data licences not approved. Backup gate unchanged
 - **Next:** 6A foundation
 
-### 6A Foundation — IN PROGRESS
+### 6A Foundation — COMPLETED WITH CONDITIONS
 
 - 6A.1 completed. [Implementation contracts](phase-6a-contracts.md) refine the 20 approved decisions. Baseline check passed 387 tests.
-- Next steps are account foundations, ownership, ledger, accounting, transfers and authorization verification. No hosted changes yet.
+- 6A.2–6A.8 delivered account and holding ownership, ledger, replay, transfers, valuations and verification. [Implementation report](phase-6a-implementation-report.md).
+- Five migrations through `20261224180000_investment_values.sql` applied to synthetic development. Local check passed 405 tests. Hosted 52 passed plus 4 on targeted retry. New migrations must sort after this version.
+- Investment screens remain locked and financial cards remain synthetic. No production, real data, market feeds or backup changes. Next product milestone is 6B.
 
 ### 6B–6G Implementation
 

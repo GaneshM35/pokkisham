@@ -148,7 +148,7 @@ extra place.
    Check the plan first: free projects pause after inactivity, and backup options depend
    on the plan (Milestone 3, Phase 5).
 2. Add its ref as `production` in `targets.local.json`.
-3. Run `npm run db:push -- --target production`.
+3. Production deployment remains blocked by the wrapper. Any future production procedure requires separate explicit approval.
 4. Apply the auth checklist above using production URLs.
 5. Set the Vercel _Production_ variables and the mobile production profile.
 6. Before any real document is uploaded, backups and a tested restore must be in place

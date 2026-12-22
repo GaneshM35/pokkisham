@@ -133,4 +133,4 @@ After editing `packages/ui-tokens/src/tokens.ts`, regenerate the web theme with
 - [Security model](docs/security/security-model.md) — current status, threat model, plan
 - [Environments](docs/operations/environments.md) — development vs production, targets, Vercel, mobile
 - [Backup architecture](docs/backup-architecture.md), [disaster-recovery runbook](docs/disaster-recovery-runbook.md), and [local disaster-recovery rehearsal](docs/local-disaster-recovery-rehearsal.md)
-- [Phase 6 investment architecture assessment](docs/phase-6-investment-architecture-assessment.md) — design only; implementation not started
+- [Phase 6 investment architecture assessment](docs/phase-6-investment-architecture-assessment.md) — [6A foundation report](docs/phase-6a-implementation-report.md)

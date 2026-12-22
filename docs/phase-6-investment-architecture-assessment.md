@@ -1,6 +1,6 @@
 # Phase 6 investment architecture assessment
 
-**Investment Management module. Assessment and design only.**
+**Historical architecture assessment.** See the [6A report](phase-6a-implementation-report.md) for implementation progress.
 
 Development only. Production was not contacted. No application code, migration, Edge Function, hosted setting, backup process, or business logic was changed. Synthetic data only. Investment functionality was not implemented.
 
@@ -525,7 +525,7 @@ Legal account owners and holding beneficial owners are effective-dated.
 ### Conceptual authorization cases
 
 1. Family Admin cannot see another member’s private demat.
-2. Family Admin cannot infer that private value from totals. Hidden accounts are omitted and the total is labelled partial.
+2. Family Admin cannot infer that private value from totals. Hidden accounts are omitted. Always label totals as scoped to visible accounts.
 3. A member cannot see another member’s private transaction through a portfolio.
 4. An account manager does not automatically become beneficial owner.
 5. A legal owner without a login remains an owner row on `family_members`.
@@ -549,7 +549,7 @@ Official statement paths include CAMS / KFintech / MF Central CAS ([AMFI CAS](ht
 
 The future dashboard shows visible derived holdings only: value, remaining WAC cost, realized and unrealized P&L, income, allocation, later XIRR, recent events and income.
 
-If any investment account is hidden from the viewer, totals are labelled partial.
+Label all totals as scoped to visible accounts. Never signal the existence of a hidden account.
 
 Overview cards keep using `buildFamilyOverview()` after the snapshot is assembled from authorized live investments. Until then, sample figures stay labelled.
 

@@ -1,6 +1,6 @@
 # Phase 6 financial calculation specification
 
-**Proposal only. No calculation engine was added.**
+**Calculation design.** See the [6A implementation report](phase-6a-implementation-report.md) for implemented accounting contracts. Full XIRR remains Phase 6D.
 
 This specification supports [`docs/phase-6-investment-architecture-assessment.md`](phase-6-investment-architecture-assessment.md). All arithmetic uses the existing isolated `decimal.js` constructor in `packages/business-logic`: 40 significant digits, HALF_UP. JavaScript `number` is not used for money, quantity, rates or XIRR.
 
@@ -48,7 +48,7 @@ A status other than `ok` has a null numeric result and a reason. The engine neve
 
 Internal transfers, switches and buys funded by cash already inside the boundary are not external XIRR flows.
 
-If any required account is hidden from the viewer, family and portfolio results are `partial` and omit the hidden account. They never include its value.
+Always scope aggregates to accounts visible to the viewer. A conditional label based on the presence of private accounts could reveal their existence. Coverage is separate from calculation status.
 
 ---
 

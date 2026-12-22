@@ -72,6 +72,7 @@ Chronological notes. No credentials or secrets.
 
 User approved the revised investment register and Phase 6A following assessment. Commit after each completed phase. Preserve synthetic-only development and all operational gates.
 
+- 6A.1 — Recorded visibility, decimal, replay and correction rules in [the contracts](phase-6a-contracts.md).
 - 6A.2 — add protected investment accounts and curated instruments. Local investment and catalogue suites passed 20 tests.
 
 - 6A.3 — separate legal shares, statement holders and beneficial ownership. Local investment and catalogue suites passed 23 tests.
@@ -83,3 +84,5 @@ User approved the revised investment register and Phase 6A following assessment.
 - 6A.6 — preserve WAC and FIFO lineage across atomic dual-steward transfers. Local investment and catalogue suites passed 29 tests.
 
 - 6A.7 — Applied the five reviewed additive migrations on synthetic Tokyo development. Added private valuations, family quotes, joint creation, typed RPCs and authorization coverage. Local check passed 405 tests. Hosted schema fingerprint and investment concurrency passed in the main run (52 passed, 4 skipped after a transport error during notification setup). The targeted notification retry passed 4/4.
+
+- 6A.8 — [Foundation report](phase-6a-implementation-report.md) and handover. Completed with conditions. Phase 6B is next. Keep synthetic-only operation and commit each completed phase.

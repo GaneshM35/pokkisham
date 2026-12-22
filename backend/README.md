@@ -7,25 +7,29 @@ See [the current roadmap](../docs/development-roadmap.md) for web and Android va
 All schema changes are timestamped SQL files in `supabase/migrations/`, never made
 through the dashboard.
 
-| Migration                              | Contents                                                                                    |
-| -------------------------------------- | ------------------------------------------------------------------------------------------- |
-| `…120000_identity_and_families`        | Profiles, families, people, permissions, roles, memberships, invitations, grants, audit log |
-| `…120100_access_control`               | Helper functions, table privileges, RLS policies                                            |
-| `…120200_workspace_rpcs`               | The audited RPCs that are the only write path                                               |
-| `…19090000_owner_link_confirmation`    | Owner access for newly linked logins needs the record manager's confirmation                |
-| `…20090000_document_storage`           | Documents, owners, immutable versions, private bucket, document RPCs                        |
-| `…20100000_document_upload_completion` | Service-role pending-upload lookup; login deletion may clear creator and uploader           |
-| `…20110000_login_deletion_memberships` | Login deletion may clear who revoked a membership; the revocation stays                     |
-| `…20120000_record_authorization`       | Audited grant/revoke, steward-only owners and manager, ended ownership history              |
-
-| `20261221090000_mandatory_mfa` | mandatory mfa |
-| `20261221094500_upload_finish_preflight` | upload finish preflight |
-| `20261222100000_document_metadata` | document metadata |
-| `20261223100000_grant_active_membership` | grant active membership |
-| `20261224100000_reminder_foundation` | reminder foundation |
-| `20261224110000_reminder_login_deletion` | reminder login deletion |
-| `20261224120000_document_reminder_integration` | document reminder integration |
-| `20261224130000_in_app_notifications` | in app notifications |
+| Migration                                      | Contents                                                                                    |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `…120000_identity_and_families`                | Profiles, families, people, permissions, roles, memberships, invitations, grants, audit log |
+| `…120100_access_control`                       | Helper functions, table privileges, RLS policies                                            |
+| `…120200_workspace_rpcs`                       | The audited RPCs that are the only write path                                               |
+| `…19090000_owner_link_confirmation`            | Owner access for newly linked logins needs the record manager's confirmation                |
+| `…20090000_document_storage`                   | Documents, owners, immutable versions, private bucket, document RPCs                        |
+| `…20100000_document_upload_completion`         | Service-role pending-upload lookup; login deletion may clear creator and uploader           |
+| `…20110000_login_deletion_memberships`         | Login deletion may clear who revoked a membership; the revocation stays                     |
+| `…20120000_record_authorization`               | Audited grant/revoke, steward-only owners and manager, ended ownership history              |
+| `20261221090000_mandatory_mfa`                 | mandatory mfa                                                                               |
+| `20261221094500_upload_finish_preflight`       | upload finish preflight                                                                     |
+| `20261222100000_document_metadata`             | document metadata                                                                           |
+| `20261223100000_grant_active_membership`       | grant active membership                                                                     |
+| `20261224100000_reminder_foundation`           | reminder foundation                                                                         |
+| `20261224110000_reminder_login_deletion`       | reminder login deletion                                                                     |
+| `20261224120000_document_reminder_integration` | document reminder integration                                                               |
+| `20261224130000_in_app_notifications`          | in app notifications                                                                        |
+| `20261224140000_investment_accounts`           | investment accounts                                                                         |
+| `20261224150000_investment_ownership`          | investment ownership                                                                        |
+| `20261224160000_investment_ledger`             | investment ledger                                                                           |
+| `20261224170000_investment_transfers`          | investment transfers                                                                        |
+| `20261224180000_investment_values`             | investment values                                                                           |
 
 ### Edge Functions
 

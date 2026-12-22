@@ -6,10 +6,8 @@ Status:
 - **Documents: implemented** in Milestone 3, including steward-only sharing.
 - **Reminders: foundation, document sync, Calendar UI, in-app notifications and**
   Phase 5D QA implemented. iOS remains unverified.
-- **Financial, insurance and remaining system tables: design only.** They arrive
-  in later milestones. Share-percentage totals wait for those tables.
-- **Phase 6 investment architecture is assessed and revised, not implemented.** See
-  [`docs/phase-6-investment-architecture-assessment.md`](../phase-6-investment-architecture-assessment.md).
+- **Investments:** [Phase 6A](../phase-6a-implementation-report.md) adds 15 tables covering accounts, effective-dated ownership, instruments, immutable events, prices, FX and valuations. Only account legal owners enter the access registry. Holding beneficial ownership stays economic.
+- **Insurance, liabilities and investment product screens:** later work.
 
 Conventions are in [`backend/database/README.md`](../../backend/database/README.md). Access
 rules are in [identity and access](../architecture/identity-and-access.md).
@@ -59,7 +57,7 @@ Migrations `20261220090000_document_storage.sql`,
 `20261220100000_document_upload_completion.sql`,
 `20261220110000_login_deletion_memberships.sql` and
 `20261220120000_record_authorization.sql`. Document storage was verified on the
-development project. The authorization migration is local until it is pushed there.
+development project. Authorization is deployed on development.
 
 | Table               | Key columns / constraints                                                                                                                                                                                                                                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -103,7 +101,7 @@ SQL-only `pg_cron`. Production scheduling is not enabled.
   auth account cascades only to that user's profile and membership rows. People and
   ownership remain, with `linked_user_id` set to null.
 
-## Planned record tables (Milestone 3+)
+## Record table conventions
 
 Every record table must:
 
@@ -113,8 +111,7 @@ Every record table must:
 3. Keep legal owners in `<record>_owners (record_id, family_id, member_id, share_percent)`
    with composite FKs to the record and to the person. Joint-ownership shares are a
    financial-record rule: each share is greater than 0 and at most 100, and the active
-   shares of one record must total exactly 100. That constraint is deferred until the
-   asset, liability and similar tables exist. Documents have owners without shares.
+   shares of one record must total exactly 100. Investments enforce this in every period. Documents have owners without shares.
    Removing an owner ends the row (`ended_at`) and never deletes it.
 4. Enable RLS with policies that call `private.can_view_record`, `can_edit_record` and
    `can_create_record`, passing the owner IDs from a `security definer` helper.
@@ -135,7 +132,7 @@ The test fixture
 [`sample-records.sql`](../../backend/database/tests/support/sample-records.sql) is the
 reference implementation of items 1–8.
 
-### Joint ownership (design now, share totals later)
+### Joint ownership
 
 Financial owner tables will store `share_percent`. The rules, once those tables exist:
 
@@ -147,8 +144,7 @@ Financial owner tables will store `share_percent`. The rules, once those tables 
 - tests must reject a missing share, a share of 0, a total other than 100, and a share
   that would let an editor rewrite ownership.
 
-Those constraints are not applied yet. Document owners have no `share_percent`, and no
-financial record tables exist in this phase.
+Investment account and holding shares now use deferred period checks. Document owners have no `share_percent`.
 
 ## Historical entity map
 

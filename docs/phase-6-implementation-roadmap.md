@@ -36,7 +36,7 @@ Common rules for every later phase:
 
 ## Phase 6A — Foundation
 
-- **Status:** NOT STARTED
+- **Status:** COMPLETED WITH CONDITIONS. [Evidence](phase-6a-implementation-report.md)
 - **Objectives:** Account and ownership architecture; instrument foundation; event headers and lines; opening positions; cash-ledger semantics; transfer and lot-lineage foundation; RLS and audited RPCs; accounting calculation contracts and tests; migration safety
 - **Dependencies:** Explicit user approval of the revised decision register
 - **Database:** 6A tables in the data dictionary. No holdings-as-truth columns. Effective-dated account owners and holding owners. Account-scoped idempotency
@@ -89,7 +89,7 @@ Common rules for every later phase:
 - **Objectives:** Full derived holdings, WAC P&L, XIRR, currency reporting, member and family exposure, dashboard integration
 - **Dependencies:** 6A contracts; 6B and 6C event types preferred
 - **Database:** Optional derived caches with watermarks; optional portfolios
-- **Backend:** Shared engine only. Boundary-specific XIRR. Partial totals when accounts are hidden
+- **Backend:** Shared engine only. Boundary-specific XIRR. Always scope totals to visible accounts
 - **Web:** Investment dashboard; replace sample investment cards only with authorized live figures
 - **Mobile:** Same shared figures
 - **Security:** Snapshot from RLS-visible accounts only

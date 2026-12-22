@@ -76,7 +76,7 @@ record_id, member_id)`. That writes a row to `owner_access_confirmations` and an
   that specific login: it is deleted with the login and ignored if the person is ever
   linked to another one. Each confirmation is audited once.
 - `private.record_manager_id` and `private.record_owner_ids` map a record to its manager
-  and legal owners. Neither is callable by clients. They resolve documents and reminders; **every
+  and legal owners. Neither is callable by clients. They resolve documents, reminders and investment accounts; **every
   record table from Milestone 3 must add a branch to both**, and a catalogue test fails
   if one is missing.
 
@@ -221,6 +221,6 @@ Clients have `SELECT` only, plus updating their own display name. Every other ch
   for Milestone 7.
 - Invitation links contain the token in the URL path. The invitation page sets
   `Referrer-Policy: no-referrer`, and the tokens are single-use and expire.
-- Grant and revoke are database RPCs. Documents and reminders have sharing screens.
+- Grant and revoke are database RPCs. Documents and reminders have sharing screens. Investment sharing uses the same RPCs and awaits product screens.
 - Managers and confirmed legal owners can read the grants on their own records.
   Grantees can still read only their own grants.

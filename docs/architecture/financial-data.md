@@ -36,9 +36,13 @@ returns.
 - **Family economic exposure** counts each record once, in full. **Member views** use the
   member's legal share. These are different questions and both are supported.
 
-## Coming in later milestones
+## Investment ledger
 
-- Transactions as the source of truth; holdings and invested amount derived from them.
+The [6A engine](../phase-6a-implementation-report.md) replays posted events for WAC performance, cash and FIFO lineage. Legal ownership governs account access. Holding beneficial shares govern future member exposure. The existing demonstration breakdown still uses record-level ownership.
+
+## Investment design
+
+- Transactions are the source of truth for quantities and remaining cost.
 - Valuations as dated snapshots, kept separate from cash flows.
 - **XIRR** on dated cash flows for performance. Tax lots (FIFO) for capital gains are a
   separate calculation and are never mixed with performance metrics.

@@ -1,6 +1,6 @@
 # Phase 6 investment data dictionary
 
-**Proposal only. These tables do not exist.**
+**Design baseline.** See the [6A implementation report](phase-6a-implementation-report.md) and migrations for deployed columns, client access and current restrictions.
 
 This dictionary supports [`docs/phase-6-investment-architecture-assessment.md`](phase-6-investment-architecture-assessment.md). It is not a migration and must not be applied.
 
