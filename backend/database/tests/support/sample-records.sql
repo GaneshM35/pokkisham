@@ -93,6 +93,9 @@ begin
     return (select coalesce(array_agg(member_id), '{}') from public.reminder_owners
             where reminder_id = p_record_id and ended_at is null);
   end if;
+  if p_record_type = 'investment' then
+    return (select coalesce(array_agg(member_id),'{}') from public.investment_account_owners where account_id=p_record_id and effective_to is null);
+  end if;
   if p_record_type = 'sample_record' then
     return (select coalesce(array_agg(member_id), '{}') from public.sample_record_owners
             where record_id = p_record_id);
@@ -114,6 +117,9 @@ begin
   end if;
   if p_record_type = 'reminder' then
     return (select managed_by_member_id from public.reminders where id = p_record_id);
+  end if;
+  if p_record_type = 'investment' then
+    return (select managed_by_member_id from public.investment_accounts where id=p_record_id);
   end if;
   if p_record_type = 'sample_record' then
     return (select managed_by_member_id from public.sample_records where id = p_record_id);
@@ -142,6 +148,9 @@ begin
       select r.family_id, r.privacy, r.lifecycle = 'cancelled'
       from public.reminders r
       where r.id = p_record_id;
+  end if;
+  if p_record_type = 'investment' then
+    return query select a.family_id,a.privacy,a.archived_at is not null from public.investment_accounts a where a.id=p_record_id;
   end if;
   if p_record_type = 'sample_record' then
     return query

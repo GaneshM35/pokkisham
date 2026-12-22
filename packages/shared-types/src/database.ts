@@ -1,10 +1,8 @@
+import type { InvestmentEventType, InvestmentEvent, InvestmentPosting } from './investments';
 /**
  * Supabase database type map for the tables and RPCs clients can use.
  *
- * Hand-maintained to match backend/supabase/migrations. Once the project is
- * linked, it can be regenerated with:
- *   npx supabase gen types typescript --linked --schema public \
- *     --workdir backend > packages/shared-types/src/database.ts
+ * Hand-maintained to match backend/supabase/migrations. Update alongside migrations using the explicit development target.
  *
  * Clients have SELECT only (plus their own display name); every other write is
  * an RPC, so Insert types are intentionally empty.
@@ -45,9 +43,133 @@ export type DocumentMimeType =
   'application/pdf' | 'image/jpeg' | 'image/png' | 'image/heic' | 'image/heif';
 export type DocumentVersionStatus = 'pending' | 'available' | 'rejected';
 
+type ReadTable<T> = {
+  Row: { id: string } & T;
+  Insert: NoWrites;
+  Update: NoWrites;
+  Relationships: [];
+};
+type InFamily = { family_id: string };
+type InAccount = InFamily & { account_id: string };
+type Shares = InAccount & {
+  member_id: string;
+  share_text: string;
+  effective_from: string;
+  effective_to: string | null;
+};
+
 export interface Database {
   public: {
     Tables: {
+      institutions: ReadTable<
+        InFamily & { name: string; kind: string; archived_at: string | null }
+      >;
+      instruments: ReadTable<{
+        name: string;
+        asset_class: string;
+        instrument_kind: string;
+        trading_currency: string;
+        status: string;
+        successor_instrument_id: string | null;
+      }>;
+      instrument_identifiers: ReadTable<{
+        instrument_id: string;
+        scheme: string;
+        value: string;
+        valid_from: string;
+        valid_to: string | null;
+      }>;
+      instrument_listings: ReadTable<{
+        instrument_id: string;
+        exchange: string;
+        symbol: string;
+        listed_on: string;
+        delisted_on: string | null;
+      }>;
+      investment_accounts: ReadTable<
+        InFamily & {
+          managed_by_member_id: string;
+          institution_id: string | null;
+          privacy: RecordPrivacy;
+          account_kind: string;
+          account_currency: string;
+          name: string;
+          external_ref_hint: string | null;
+          opened_on: string;
+          archived_at: string | null;
+        }
+      >;
+      investment_account_owners: ReadTable<Shares>;
+      investment_account_holders: ReadTable<
+        InAccount & { name: string; member_id: string | null; ended_at: string | null }
+      >;
+      investment_holdings: ReadTable<InAccount & { instrument_id: string; opened_on: string }>;
+      investment_holding_owners: ReadTable<Shares & { holding_id: string }>;
+      investment_events: ReadTable<
+        InAccount & {
+          event_type: InvestmentEventType;
+          trade_date: string;
+          settlement_date: string | null;
+          currency: string;
+          source: string;
+          external_reference: string | null;
+          original_acquired_on: string | null;
+          cost_status: string | null;
+          evidence_note: string | null;
+          notes: string | null;
+          created_at: string;
+          reverses_event_id: string | null;
+          replaces_event_id: string | null;
+        }
+      >;
+      investment_event_lines: ReadTable<
+        InAccount & {
+          event_id: string;
+          line_no: number;
+          line_kind: string;
+          holding_id: string | null;
+          currency: string;
+          original_acquired_on: string | null;
+        }
+      >;
+      investment_event_charges: ReadTable<
+        InAccount & {
+          event_id: string;
+          kind: string;
+          currency: string;
+          included_in_performance_cost: boolean;
+        }
+      >;
+      account_valuations: ReadTable<
+        InAccount & {
+          holding_id: string | null;
+          valued_on: string;
+          currency: string;
+          total_text: string;
+          price_text: string | null;
+          source: string;
+          quality: string;
+          recorded_at: string;
+        }
+      >;
+      market_prices: ReadTable<
+        InFamily & {
+          instrument_id: string;
+          price_date: string;
+          price_text: string;
+          currency: string;
+          source: string;
+        }
+      >;
+      fx_rates: ReadTable<
+        InFamily & {
+          base_currency: string;
+          quote_currency: string;
+          rate_date: string;
+          quote_per_base: string;
+          source: string;
+        }
+      >;
       user_profiles: {
         Row: { id: string; display_name: string; created_at: string; updated_at: string };
         Insert: NoWrites;
@@ -401,6 +523,96 @@ export interface Database {
     };
     Views: Record<never, never>;
     Functions: {
+      create_investment_account: {
+        Args: {
+          p_family_id: string;
+          p_name: string;
+          p_kind: string;
+          p_currency: string;
+          p_opened_on: string;
+          p_owner?: string;
+          p_shares?: { member: string; share: string }[];
+          p_institution?: string;
+        };
+        Returns: string;
+      };
+      manage_investment_account: {
+        Args: {
+          p_account: string;
+          p_name?: string;
+          p_manager?: string;
+          p_privacy?: RecordPrivacy;
+          p_archive?: boolean;
+        };
+        Returns: undefined;
+      };
+      create_institution: {
+        Args: { p_family_id: string; p_name: string; p_kind: string };
+        Returns: string;
+      };
+      set_investment_owners: {
+        Args: {
+          p_account: string;
+          p_shares: { member: string; share: string }[];
+          p_holding?: string;
+        };
+        Returns: undefined;
+      };
+      set_investment_holders: {
+        Args: { p_account: string; p_holders: { name: string; member?: string }[] };
+        Returns: undefined;
+      };
+      post_investment_event: {
+        Args: {
+          p_account: string;
+          p_key: string;
+          p_event: InvestmentPosting;
+          p_correct?: string;
+        };
+        Returns: string;
+      };
+      investment_ledger: {
+        Args: { p_account: string };
+        Returns: InvestmentEvent[];
+      };
+      transfer_investment: {
+        Args: {
+          p_from: string;
+          p_to: string;
+          p_key: string;
+          p_instrument: string;
+          p_date: string;
+          p_quantity: string;
+        };
+        Returns: string;
+      };
+      reverse_investment_transfer: {
+        Args: { p_from: string; p_to: string; p_out: string; p_key: string };
+        Returns: string;
+      };
+      add_family_quote: {
+        Args: {
+          p_family: string;
+          p_date: string;
+          p_value: string;
+          p_instrument?: string;
+          p_base?: string;
+          p_quote?: string;
+        };
+        Returns: string;
+      };
+      value_investment_account: {
+        Args: {
+          p_account: string;
+          p_date: string;
+          p_total: string;
+          p_source: 'statement' | 'manual_override';
+          p_holding?: string;
+          p_price?: string;
+          p_estimated?: boolean;
+        };
+        Returns: string;
+      };
       create_family: {
         Args: { p_name: string; p_display_name: string; p_relationship?: string | null };
         Returns: string;

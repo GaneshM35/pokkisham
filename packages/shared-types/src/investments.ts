@@ -29,3 +29,14 @@ export interface InvestmentEvent {
   lines: InvestmentLine[];
   charges: { kind: string; amount: DecimalString }[];
 }
+type TradeMetadata = { date: ISODate; settlement?: ISODate; notes?: string; reference?: string };
+type Units = { instrument: UUID; quantity: DecimalString; price?: DecimalString };
+export type InvestmentPosting =
+  | { type: 'reversal' }
+  | (TradeMetadata & { type: 'deposit' | 'withdrawal'; amount: DecimalString })
+  | (TradeMetadata & Units & { type: 'buy' | 'sell'; amount: DecimalString; fee?: DecimalString })
+  | (TradeMetadata &
+      Units & { type: 'opening_position'; acquired?: ISODate; evidence?: string } & (
+        | { costStatus?: 'unknown'; amount?: never }
+        | { costStatus?: 'known' | 'partial'; amount: DecimalString }
+      ));

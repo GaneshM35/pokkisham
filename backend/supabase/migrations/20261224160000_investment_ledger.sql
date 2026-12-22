@@ -25,11 +25,12 @@ create unique index investment_reference on public.investment_events(account_id,
 
 create table public.investment_event_lines (
   id uuid primary key default gen_random_uuid(), family_id uuid not null, account_id uuid not null,
-  event_id uuid not null, line_no integer not null, line_kind text not null check(line_kind in ('cash','security','transfer_lot')),
+  event_id uuid not null, line_no integer not null, line_kind text not null check(line_kind in ('cash','security','transfer_lot','income','withholding','cost_adjust','cash_in_lieu')),
   holding_id uuid, quantity_delta numeric(24,8), amount numeric(20,4), unit_price numeric(24,8),
   currency text not null, original_acquired_on date, parent_lot_id uuid,
-  check ((line_kind='cash')=(holding_id is null)),
-  check (case when line_kind='cash' then amount is not null else quantity_delta is not null end),
+  check (line_kind not in ('security','transfer_lot') or holding_id is not null),
+  check (line_kind<>'cash' or holding_id is null),
+  check (case when line_kind in ('security','transfer_lot') then quantity_delta is not null else amount is not null end),
   unique(id,family_id), unique(event_id,line_no),
   foreign key(event_id,account_id,family_id) references public.investment_events(id,account_id,family_id),
   foreign key(holding_id,account_id,family_id) references public.investment_holdings(id,account_id,family_id),
@@ -169,6 +170,8 @@ begin
   fee:=coalesce(private.investment_decimal(p_event,'fee',4),0);
   qty:=private.investment_decimal(p_event,'quantity',8);
   price:=private.investment_decimal(p_event,'price',8);
+  if p_event ? 'settlement' and (not isfinite((p_event->>'settlement')::date) or (p_event->>'settlement')::date<d)
+    then raise exception 'Invalid settlement date'; end if;
   if k<>'opening_position' and (coalesce(amt,0)<=0 or p_event ?| array['costStatus','acquired','evidence'])
     then raise exception 'Invalid settlement'; end if;
   if k in ('deposit','withdrawal') then
@@ -181,6 +184,7 @@ begin
       cost:=coalesce(p_event->>'costStatus',case when amt is null then 'unknown' else 'known' end);
       if (cost='unknown')<>(amt is null) or fee<>0 then raise exception 'Invalid opening cost'; end if;
       acquired:=(p_event->>'acquired')::date;
+      if not isfinite(acquired) then raise exception 'Invalid acquisition date'; end if;
     elsif k='buy' then acquired:=d; cash:=-amt-fee;
     else
       if fee>amt then raise exception 'Invalid fee'; end if;

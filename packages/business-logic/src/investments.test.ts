@@ -67,3 +67,25 @@ it('distinguishes unknown cost and missing price from zero', () => {
     currentValue: { value: null, status: 'incomplete_price' },
   });
 });
+it('rejects malformed legs instead of silently replaying a partial event', () => {
+  for (const bad of [
+    event('bad', 'deposit', '-1'),
+    event('bad', 'sell', '100', '1'),
+    event('bad', 'transfer_out', null, '-1'),
+    { ...first, lines: [...first.lines, ...first.lines] },
+  ]) {
+    expect(() => replayInvestmentLedger('INR', [deposit, bad])).toThrow();
+  }
+});
+it('clears unknown remaining basis after full disposal but preserves unknown realized results', () => {
+  const r = replayInvestmentLedger('INR', [
+    event('open', 'opening_position', null, '10'),
+    event('sell', 'sell', '2000', '-10'),
+    first,
+  ]);
+  expect(r.holdings[0]).toMatchObject({
+    quantity: '10',
+    remainingCost: { value: { amount: '1020' } },
+    realized: { status: 'incomplete_cost', value: null },
+  });
+});

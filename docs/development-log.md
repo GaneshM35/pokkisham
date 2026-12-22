@@ -81,3 +81,5 @@ User approved the revised investment register and Phase 6A following assessment.
 - 6A.5 — Decimal replay, FIFO fragments and WAC. Focused suites passed 28 tests. Replaced the direct holding fixture with the posting RPC and verified database type checking.
 
 - 6A.6 — preserve WAC and FIFO lineage across atomic dual-steward transfers. Local investment and catalogue suites passed 29 tests.
+
+- 6A.7 — Applied the five reviewed additive migrations on synthetic Tokyo development. Added private valuations, family quotes, joint creation, typed RPCs and authorization coverage. Local check passed 405 tests. Hosted schema fingerprint and investment concurrency passed in the main run (52 passed, 4 skipped after a transport error during notification setup). The targeted notification retry passed 4/4.

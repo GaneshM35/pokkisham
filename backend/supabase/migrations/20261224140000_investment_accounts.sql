@@ -38,7 +38,7 @@ create table public.investment_accounts (
   institution_id uuid,
   privacy text not null default 'private' check(privacy in ('private','shared','family','admin_only')),
   account_kind text not null check(account_kind in ('demat','folio','ppf','nps','fd','bond','gold','cash_broker','other')),
-  account_currency text not null check(account_currency ~ '^[A-Z]{3}$'),
+  account_currency text not null check(account_currency in ('INR','USD')),
   name text not null check(length(trim(name)) between 1 and 120),
   external_ref_hint text check(length(external_ref_hint) <= 4),
   opened_on date not null check(isfinite(opened_on) and opened_on <= current_date),
@@ -175,17 +175,25 @@ create policy investment_audit on public.audit_logs as restrictive for select to
           or private.can_view_investment((metadata->>'record_id')::uuid)));
 
 create function public.create_investment_account(p_family_id uuid,p_name text,p_kind text,
-    p_currency text,p_opened_on date,p_owner uuid,p_institution uuid default null)
+    p_currency text,p_opened_on date,p_owner uuid default null,p_institution uuid default null,p_shares jsonb default null)
 returns uuid language plpgsql security definer set search_path='' as $$
-declare m uuid; a uuid;
+declare m uuid; a uuid; item jsonb; total numeric:=0;
 begin
   perform private.require_protected_session();
   m := private.current_member_id(p_family_id);
   if private.can_create_record(p_family_id,m) is not true then perform private.deny(); end if;
   insert into public.investment_accounts(family_id,name,managed_by_member_id,account_kind,account_currency,opened_on,institution_id)
     values(p_family_id,p_name,m,p_kind,p_currency,p_opened_on,p_institution) returning id into a;
-  insert into public.investment_account_owners(family_id,account_id,member_id,effective_from,share_percent)
-    values(p_family_id,a,p_owner,p_opened_on,100);
+  if (p_owner is null)=(p_shares is null) then raise exception 'Supply one owner or a share set'; end if;
+  for item in select value from jsonb_array_elements(coalesce(p_shares,
+    jsonb_build_array(jsonb_build_object('member',p_owner,'share','100')))) loop
+    if jsonb_typeof(item->'share') is distinct from 'string' or item->>'share' !~ '^[0-9]{1,3}([.][0-9]{1,4})?$'
+    then raise exception 'Invalid share'; end if;
+    total:=total+(item->>'share')::numeric;
+    insert into public.investment_account_owners(family_id,account_id,member_id,effective_from,share_percent)
+      values(p_family_id,a,(item->>'member')::uuid,p_opened_on,(item->>'share')::numeric);
+  end loop;
+  if total<>100 then raise exception 'Shares must total 100'; end if;
   perform private.write_audit(p_family_id,'investment.created','investment',a);
   return a;
 end;

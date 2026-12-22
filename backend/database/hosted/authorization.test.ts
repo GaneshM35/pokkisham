@@ -389,4 +389,37 @@ describe.skipIf(!enabled)(`hosted record authorization (run ${run})`, () => {
       .is('revoked_at', null);
     expect(remaining.data).toEqual([]);
   });
+
+  it('isolates a private ledger, rejects direct writes and serializes concurrent retries', async () => {
+    const id = await rpcOk<string>(clients.owner, 'create_investment_account', {
+      p_family_id: state.family,
+      p_name: 'E2E ' + run,
+      p_kind: 'demat',
+      p_currency: 'INR',
+      p_opened_on: '2020-01-01',
+      p_owner: state.members.owner,
+    });
+    const args = {
+      p_account: id,
+      p_key: 'deposit',
+      p_event: { type: 'deposit', date: '2021-01-01', amount: '9876543210987654.3210' },
+    };
+    const [one, two] = await Promise.all([
+      rpcOk(clients.owner, 'post_investment_event', args),
+      rpcOk(clients.owner, 'post_investment_event', args),
+    ]);
+    expect(one).toEqual(two);
+    expect(await rpcOk(clients.owner, 'investment_ledger', { p_account: id })).toMatchObject([
+      { lines: [{ amount: args.p_event.amount }] },
+    ]);
+    for (const client of [clients.admin, clients.outsider]) {
+      expect(await rpcOk(client, 'investment_ledger', { p_account: id })).toEqual([]);
+      expect((await client.rpc('post_investment_event', args)).error?.code).toBe('42501');
+      expect((await client.from('investment_accounts').select('id').eq('id', id)).data).toEqual([]);
+    }
+    expect(
+      (await clients.owner.from('investment_accounts').update({ privacy: 'family' }).eq('id', id))
+        .error?.code,
+    ).toBe('42501');
+  });
 });

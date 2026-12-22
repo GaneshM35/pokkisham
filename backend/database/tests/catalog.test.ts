@@ -78,6 +78,7 @@ describe('database catalogue', () => {
       order by tablename
     `);
     expect(rows.map((row) => row.tablename)).toEqual([
+      'account_valuations',
       'audit_logs',
       'document_owners',
       'document_versions',
@@ -88,6 +89,7 @@ describe('database catalogue', () => {
       'family_memberships',
       'family_reminder_notice_offsets',
       'family_reminder_settings',
+      'fx_rates',
       'institutions',
       'instrument_identifiers',
       'instrument_listings',
@@ -100,6 +102,7 @@ describe('database catalogue', () => {
       'investment_events',
       'investment_holding_owners',
       'investment_holdings',
+      'market_prices',
       'notifications',
       'owner_access_confirmations',
       'permissions',

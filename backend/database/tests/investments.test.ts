@@ -2,7 +2,15 @@ import { replayInvestmentLedger } from '../../../packages/business-logic/src/inv
 import type { InvestmentEvent } from '../../../packages/shared-types/src/investments';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase, type TestUser } from './support/harness';
-import { addUserToFamily, createFamily, memberIdOf, systemRoleId } from './support/scenario';
+import {
+  accept,
+  invite,
+  membershipIdOf,
+  addUserToFamily,
+  createFamily,
+  memberIdOf,
+  systemRoleId,
+} from './support/scenario';
 let db: TestDatabase,
   admin: TestUser,
   owner: TestUser,
@@ -297,4 +305,173 @@ it('moves FIFO fragments and independent WAC basis under dual authorization', as
     );
   expect(await reverse()).toEqual(await reverse());
   expect(await ledger(b)).toHaveLength(2);
+});
+it('separates family quotes from private valuations and enforces precision', async () => {
+  const id = await create(),
+    i = await instrument();
+  const args = { p_family: family, p_date: '2021-01-01', p_value: '12.12345678', p_instrument: i };
+  await db.as(owner, (s) => s.rpc('add_family_quote', args));
+  await expect(db.as(owner, (s) => s.rpc('add_family_quote', args))).rejects.toThrow();
+  await db.as(owner, (s) =>
+    s.rpc('add_family_quote', {
+      p_family: family,
+      p_date: args.p_date,
+      p_base: 'USD',
+      p_quote: 'INR',
+      p_value: '80.12345678',
+    }),
+  );
+  const valuation = {
+    p_account: id,
+    p_date: args.p_date,
+    p_total: '1000.0001',
+    p_source: 'statement',
+  };
+  await db.as(owner, (s) => s.rpc('value_investment_account', valuation));
+  await expect(db.as(admin, (s) => s.rpc('value_investment_account', valuation))).rejects.toThrow();
+  expect(await db.as(admin, (s) => s.query('select price_text from public.market_prices'))).toEqual(
+    [{ price_text: args.p_value }],
+  );
+  expect(
+    await db.as(admin, (s) => s.query('select total_text from public.account_valuations')),
+  ).toEqual([]);
+  expect(
+    await db.as(owner, (s) => s.query('select total_text from public.account_valuations')),
+  ).toEqual([{ total_text: valuation.p_total }]);
+  await expect(
+    db.as(owner, (s) => s.query('select total_value from public.account_valuations')),
+  ).rejects.toThrow();
+});
+it('denies password-only writes, unrelated families and one-sided transfers', async () => {
+  const id = await create(),
+    i = await instrument();
+  const family2 = await createFamily(db, owner, 'Other synthetic family');
+  const other = await db
+    .as(owner, (s) =>
+      s.rpcValue<string>('create_investment_account', {
+        p_family_id: family2,
+        p_name: 'Other',
+        p_kind: 'demat',
+        p_opened_on: '2020-01-01',
+        p_currency: 'INR',
+        p_owner: person,
+      }),
+    )
+    .catch(() => null);
+  expect(other).toBeNull();
+  const elsewhere = await memberIdOf(db, family2, owner);
+  const second = await db.as(owner, (s) =>
+    s.rpcValue<string>('create_investment_account', {
+      p_family_id: family2,
+      p_name: 'Other',
+      p_kind: 'demat',
+      p_opened_on: '2020-01-01',
+      p_currency: 'INR',
+      p_owner: elsewhere,
+    }),
+  );
+  const args = { p_account: id, p_key: 'k', p_event: JSON.stringify(deposit) };
+  await expect(
+    db.as(owner, (s) => s.rpc('post_investment_event', args), { aal: 'aal1' }),
+  ).rejects.toThrow(/authenticator/i);
+  await post(id, 'open', {
+    type: 'opening_position',
+    date: '2020-01-01',
+    instrument: i,
+    quantity: '5',
+    amount: '100',
+  });
+  const transfer = {
+    p_from: id,
+    p_to: second,
+    p_instrument: i,
+    p_key: 'transfer',
+    p_date: '2021-01-01',
+    p_quantity: '1',
+  };
+  await expect(db.as(owner, (s) => s.rpc('transfer_investment', transfer))).rejects.toThrow();
+  await db.as(owner, (s) =>
+    s.rpc('manage_investment_account', { p_account: id, p_privacy: 'family' }),
+  );
+  await expect(
+    db.as(admin, (s) => s.rpc('transfer_investment', { ...transfer, p_to: account })),
+  ).rejects.toThrow();
+  expect(await ledger(second)).toEqual([]);
+  expect(await read(admin, second)).toEqual([]);
+});
+it('holds linked ownership pending manager confirmation and cuts off revoked logins', async () => {
+  const member = await db.as(admin, (s) =>
+    s.rpcValue<string>('add_family_member', {
+      p_family_id: family,
+      p_display_name: 'Synthetic person',
+    }),
+  );
+  const id = await db.as(owner, (s) =>
+    s.rpcValue<string>('create_investment_account', {
+      p_family_id: family,
+      p_name: 'Managed',
+      p_kind: 'demat',
+      p_opened_on: '2020-01-01',
+      p_currency: 'INR',
+      p_owner: member,
+    }),
+  );
+  await post(id, 'deposit', deposit);
+  const user = await db.createUser();
+  const { token } = await invite(db, admin, family, user.email, await systemRoleId(db, 'member'), {
+    memberId: member,
+  });
+  await accept(db, user, token);
+  expect(await ledger(id, user)).toEqual([]);
+  const args = { p_record_type: 'investment', p_record_id: id, p_member_id: member };
+  await expect(db.as(admin, (s) => s.rpc('confirm_owner_access', args))).rejects.toThrow();
+  await db.as(owner, (s) => s.rpc('confirm_owner_access', args));
+  expect(await ledger(id, user)).toHaveLength(1);
+  const membership = await membershipIdOf(db, family, user);
+  await db.as(admin, (s) => s.rpc('revoke_membership', { p_membership_id: membership }));
+  expect(await ledger(id, user)).toEqual([]);
+});
+it('copies opening shares as of the event and filters searches and aggregates', async () => {
+  const id = await db.as(owner, (s) =>
+    s.rpcValue<string>('create_investment_account', {
+      p_family_id: family,
+      p_name: 'Joint synthetic',
+      p_currency: 'INR',
+      p_kind: 'demat',
+      p_opened_on: '2020-01-01',
+      p_shares: JSON.stringify([
+        { member: person, share: '75' },
+        { member: manager, share: '25' },
+      ]),
+    }),
+  );
+  await db.as(owner, (s) =>
+    s.rpc('set_investment_owners', {
+      p_account: id,
+      p_shares: JSON.stringify([{ member: person, share: '100' }]),
+    }),
+  );
+  await post(id, 'open', {
+    type: 'opening_position',
+    instrument: await instrument(),
+    date: '2021-01-01',
+    quantity: '50',
+    amount: '123',
+  });
+  expect(
+    await db.as(owner, (s) =>
+      s.query(
+        'select share_text from public.investment_holding_owners where account_id=$1 order by share_text',
+        [id],
+      ),
+    ),
+  ).toEqual([{ share_text: '25.0000' }, { share_text: '75.0000' }]);
+  expect(
+    await db.as(admin, (s) =>
+      s.query(
+        "select count(*)::int as n from public.investment_accounts a join public.investment_events e on e.account_id=a.id where a.name ilike 'Joint%'",
+      ),
+    ),
+  ).toEqual([{ n: 0 }]);
+  expect(await ledger(id, admin)).toEqual([]);
 });

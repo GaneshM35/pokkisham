@@ -53,6 +53,7 @@ export function replayInvestmentLedger(
   const cancelled = new Set<string>();
   for (const e of events) {
     if (e.currency !== currency) invalid();
+    if (e.type !== 'reversal' && e.reverses !== null) invalid();
     if (e.type === 'reversal') {
       const id = e.reverses ?? invalid();
       if (!byId.has(id) || byId.get(id)?.type === 'reversal' || cancelled.has(id)) invalid();
@@ -67,6 +68,21 @@ export function replayInvestmentLedger(
     date = e.date;
     if (cancelled.has(e.id) || e.type === 'reversal') continue;
     const movement = e.lines.find((l) => l.kind === 'cash');
+    const cashOnly = e.type === 'deposit' || e.type === 'withdrawal';
+    const trade = e.type === 'buy' || e.type === 'sell';
+    const transfer = e.type === 'transfer_in' || e.type === 'transfer_out';
+    if (!cashOnly && !trade && !transfer && e.type !== 'opening_position') invalid();
+    if (
+      e.lines.filter((l) => l.kind === 'cash').length !== (cashOnly || trade ? 1 : 0) ||
+      e.lines.filter((l) => l.kind === 'security').length !== (cashOnly ? 0 : 1) ||
+      (!transfer && e.lines.some((l) => l.kind === 'transfer_lot'))
+    )
+      invalid();
+    if (movement) {
+      const flow = amount(movement);
+      if (e.type === 'deposit' ? flow.lte(0) : e.type === 'sell' ? flow.lt(0) : flow.gte(0))
+        invalid();
+    }
     if (movement) cash = cash.plus(amount(movement));
     if (cash.lt(0)) invalid();
     if (e.type === 'deposit' || e.type === 'withdrawal') {
@@ -83,7 +99,22 @@ export function replayInvestmentLedger(
     };
     const delta = dec(line.quantity ?? invalid());
     const after = p.quantity.plus(delta);
-    if (after.lt(0) || delta.isZero()) invalid();
+    if (
+      after.lt(0) ||
+      delta.isZero() ||
+      delta.lt(0) !== (e.type === 'sell' || e.type === 'transfer_out')
+    )
+      invalid();
+    if (transfer) {
+      const fragments = e.lines.filter((l) => l.kind === 'transfer_lot');
+      let total = new D(0);
+      for (const fragment of fragments) {
+        const units = dec(fragment.quantity ?? invalid());
+        if (fragment.holding !== id || units.isZero() || units.lt(0) !== delta.lt(0)) invalid();
+        total = total.plus(units);
+      }
+      if (!total.eq(delta)) invalid();
+    }
     if (delta.gt(0)) {
       const basis =
         e.type === 'buy'
@@ -91,13 +122,11 @@ export function replayInvestmentLedger(
           : line.amount === null || e.costStatus === 'partial'
             ? null
             : amount(line);
+      if (basis?.lt(0)) invalid();
       p.cost = p.cost === null || basis === null ? null : p.cost.plus(basis);
       if (e.type === 'transfer_in') {
-        let sum = new D(0);
         for (const fragment of e.lines.filter((l) => l.kind === 'transfer_lot')) {
           const units = dec(fragment.quantity ?? invalid());
-          if (!units.gt(0)) invalid();
-          sum = sum.plus(units);
           p.lots.push({
             id: fragment.id,
             acquired: fragment.acquired,
@@ -105,13 +134,13 @@ export function replayInvestmentLedger(
             cost: fragment.amount === null ? null : amount(fragment),
           });
         }
-        if (!sum.eq(delta)) invalid();
       } else p.lots.push({ id: line.id, acquired: line.acquired, units: delta, cost: basis });
       p.lots.sort((a, b) => (a.acquired ?? '').localeCompare(b.acquired ?? ''));
     } else {
       const sold = delta.negated();
-      const removed =
-        e.type === 'transfer_out'
+      const removed = after.isZero()
+        ? p.cost
+        : e.type === 'transfer_out'
           ? line.amount === null
             ? null
             : amount(line)
@@ -141,7 +170,7 @@ export function replayInvestmentLedger(
     cash: money(cash, currency),
     holdings: Array.from(positions, ([holding, p]) => {
       const price = prices.get(holding);
-      if (price && price.currency !== currency) invalid();
+      if (price && (price.currency !== currency || dec(price.amount).lt(0))) invalid();
       const current = p.quantity.isZero()
         ? new D(0)
         : price
