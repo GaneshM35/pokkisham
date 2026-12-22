@@ -98,3 +98,67 @@ it('requires a protected session for curated references', async () => {
   expect(await db.as(owner, (s) => s.query(query, [id]))).toHaveLength(1);
   expect(await db.as(owner, (s) => s.query(query, [id]), { aal: 'aal1' })).toEqual([]);
 });
+it('rejects bad shares atomically and preserves prior legal history', async () => {
+  const id = await create();
+  const set = (shares: unknown[]) =>
+    db.as(owner, (s) =>
+      s.rpc('set_investment_owners', { p_account: id, p_shares: JSON.stringify(shares) }),
+    );
+  for (const share of ['0', '99', '100.00001', 100])
+    await expect(set([{ member: person, share }])).rejects.toThrow();
+  await expect(
+    set([
+      { member: person, share: '50' },
+      { member: person, share: '50' },
+    ]),
+  ).rejects.toThrow();
+  await set([
+    { member: person, share: '60' },
+    { member: manager, share: '40' },
+  ]);
+  expect(await read(admin, id)).toHaveLength(1);
+  expect(
+    await db.as(owner, (s) =>
+      s.query('select share_text from public.investment_account_owners where account_id=$1', [id]),
+    ),
+  ).toHaveLength(3);
+  await expect(set([{ member: person, share: '100' }])).rejects.toThrow();
+});
+it('never feeds economic owners into the access registry', async () => {
+  const rows = await db.root.query(
+    "select 1 from pg_proc where proname='record_owner_ids' and prosrc like '%investment_holding_owners%'",
+  );
+  expect(rows).toEqual([]);
+  await db.as(owner, (s) =>
+    s.rpc('set_investment_holders', {
+      p_account: account,
+      p_holders: JSON.stringify([{ name: 'Synthetic holder', member: manager }]),
+    }),
+  );
+  expect(await read(admin, account)).toEqual([]);
+});
+it('beneficial ownership alone cannot expose a holding or account', async () => {
+  const id = await create(),
+    i = await instrument();
+  const [{ holding }] = await db.root.query<{ holding: string }>(
+    `
+ with h as (insert into public.investment_holdings(account_id,family_id,instrument_id,opened_on)
+ values($1,$2,$3,'2021-01-01') returning id)
+ insert into public.investment_holding_owners(account_id,family_id,holding_id,member_id,share_percent,effective_from)
+ select $1,$2,id,$4,100,'2021-01-01' from h returning holding_id as holding`,
+    [id, family, i, person],
+  );
+  await db.as(owner, (s) =>
+    s.rpc('set_investment_owners', {
+      p_account: id,
+      p_holding: holding,
+      p_shares: JSON.stringify([{ member: manager, share: '100' }]),
+    }),
+  );
+  expect(await read(admin, id)).toEqual([]);
+  expect(
+    await db.as(admin, (s) =>
+      s.query('select id from public.investment_holding_owners where holding_id=$1', [holding]),
+    ),
+  ).toEqual([]);
+});

@@ -33,7 +33,8 @@ export async function unregisteredRecordTables(root: Session): Promise<string[]>
       from information_schema.columns c
       join information_schema.tables t
         on t.table_schema = c.table_schema and t.table_name = c.table_name and t.table_type = 'BASE TABLE'
-      where c.table_schema = 'public' and c.column_name = 'member_id' and c.table_name like '%\\_owners'
+      where c.table_schema = 'public' and c.table_name <> 'investment_holding_owners' -- economic shares must never grant access
+        and c.column_name = 'member_id' and c.table_name like '%\\_owners'
     )
     select r.helper || ': ' || r.table_name as missing
     from record_tables r

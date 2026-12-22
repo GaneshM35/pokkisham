@@ -73,3 +73,5 @@ Chronological notes. No credentials or secrets.
 User approved the revised investment register and Phase 6A following assessment. Commit after each completed phase. Preserve synthetic-only development and all operational gates.
 
 - 6A.2 — add protected investment accounts and curated instruments. Local investment and catalogue suites passed 20 tests.
+
+- 6A.3 — separate legal shares, statement holders and beneficial ownership. Local investment and catalogue suites passed 23 tests.
