@@ -8,6 +8,8 @@ Status:
   Phase 5D QA implemented. iOS remains unverified.
 - **Financial, insurance and remaining system tables: design only.** They arrive
   in later milestones. Share-percentage totals wait for those tables.
+- **Phase 6 investment architecture is assessed and revised, not implemented.** See
+  [`docs/phase-6-investment-architecture-assessment.md`](../phase-6-investment-architecture-assessment.md).
 
 Conventions are in [`backend/database/README.md`](../../backend/database/README.md). Access
 rules are in [identity and access](../architecture/identity-and-access.md).
@@ -148,7 +150,9 @@ Financial owner tables will store `share_percent`. The rules, once those tables 
 Those constraints are not applied yet. Document owners have no `share_percent`, and no
 financial record tables exist in this phase.
 
-## Entity map (target)
+## Historical entity map
+
+The Phase 6 dictionary supersedes the generic investment assets and transactions below.
 
 ```mermaid
 erDiagram
@@ -206,4 +210,4 @@ erDiagram
 
 - **Documents:** `documents`, `document_owners` and `document_versions` are implemented
   (above). Tags are a document-level `text[]`. Still planned: `document_relationships`.
-- **System:** `reminders`, `notifications`, `import_batches`, `import_files`.
+- **System:** `import_batches`, `import_files`.

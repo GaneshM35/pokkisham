@@ -1,8 +1,6 @@
 # Architecture overview
 
-Status: **Milestone 2: authentication and family workspaces.** Sign-in, workspaces,
-invitations, roles and RLS are live. The dashboard still uses sample data until Milestone 3.
-Access rules are described in [identity and access](identity-and-access.md).
+See [the current roadmap](../development-roadmap.md) for web and Android vault, MFA, Calendar and notification evidence. iOS and operational recovery remain pending. Use synthetic data only.
 
 ## Shape of the system
 
@@ -42,7 +40,7 @@ the mobile app and any future client.
 | Path                      | Responsibility                                                                     |
 | ------------------------- | ---------------------------------------------------------------------------------- |
 | `apps/web`                | Next.js web app. UI, server rendering, Supabase SSR client.                        |
-| `apps/mobile`             | Expo app (iOS + Android). Sign-in/out and overview screen.                         |
+| `apps/mobile`             | Expo app (iOS + Android). Family, Documents, Calendar, notifications and settings. |
 | `packages/shared-types`   | Domain types and enumerations (asset classes, roles, privacy levels, modules).     |
 | `packages/business-logic` | **All** financial maths and formatting: money, FX, net worth, allocation, returns. |
 | `packages/validation`     | zod schemas for records and environment variables.                                 |
@@ -78,7 +76,7 @@ the mobile app and any future client.
 | No chart library                             | Allocation is a stacked bar + legend; avoids a heavy dependency for one visual.            | Historical charts (Milestone 3/8).           |
 | Publishable key (not legacy anon key) naming | Matches Supabase's current API key model. A legacy anon key works in the same variable.    | —                                            |
 | Overview renders per request                 | Sample dates are relative to "today" in Asia/Kolkata.                                      | Real data arrives (it is per-user anyway).   |
-| Mobile: no router yet                        | Two states (signed out / signed in) don't need one. Expo Router arrives with real screens. | Milestone 3 data screens.                    |
+| Mobile navigation                            | React Navigation stacks and tabs                                                           | When platform flows change                   |
 | Authorization in Postgres RLS + RPCs         | One enforcement point for web, mobile, scripts and any future API.                         | —                                            |
 | Clients read only; writes via RPCs           | Multi-row invariants (last admin, subset rule) and audit entries are atomic in SQL.        | —                                            |
 | RLS tests on PGlite (embedded Postgres)      | Runs in `npm test` in ~1 s with no Docker; real Postgres RLS semantics.                    | Add a CI job against `supabase start`.       |
@@ -96,11 +94,11 @@ the mobile app and any future client.
 3. **Queries.** All queries run **as the user**, using the publishable key plus the user's
    JWT, so RLS returns only rows the user may see. Mutations call RPCs, which check
    permissions and write the audit log.
-4. **Calculations (Milestone 3).** Record rows are shaped into a `FamilySnapshot` and
+4. **Planned live calculations.** Record rows are shaped into a `FamilySnapshot` and
    passed to `buildFamilyOverview()`. The snapshot is already filtered by permissions, so
    calculations never see data the viewer isn't allowed to see.
 5. **Secret key.** It is reserved for trusted server jobs (imports, scheduled reminders)
-   and is never used to serve user requests.
+   and authorized document operations inside Edge Functions.
 
 ### Auth routes (web)
 

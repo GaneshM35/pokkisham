@@ -1,7 +1,3 @@
 # Scheduled jobs
 
-Placeholder for Milestone 7 (reminders and notifications).
-
-Planned approach on the free tier: Supabase `pg_cron` calling a database function or an
-Edge Function once a day to materialise upcoming reminders. Jobs never mark a payment as
-completed — only a member's confirmation (or verified payment data) can do that.
+Phase 5D.5 added SQL materialization for in-app notices. Development cron configuration is separate from migrations and runs every 15 minutes per the [QA report](../../docs/phase-5d6-final-qa-report.md). Production scheduling remains off.

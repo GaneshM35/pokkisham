@@ -11,7 +11,7 @@ export const APP_MODULES = [
     id: 'investments',
     label: 'Investments',
     path: '/investments',
-    milestone: 4,
+    milestone: 6,
     description:
       'Indian and US stocks, mutual funds, PPF, NPS, gold, fixed deposits and bonds — with transactions, dividends and returns.',
   },
@@ -19,7 +19,7 @@ export const APP_MODULES = [
     id: 'insurance',
     label: 'Insurance',
     path: '/insurance',
-    milestone: 5,
+    milestone: 7,
     description:
       'Policies, insured members, nominees, premiums, renewals and claims. Coverage is tracked separately from wealth.',
   },
@@ -27,7 +27,7 @@ export const APP_MODULES = [
     id: 'documents',
     label: 'Documents',
     path: '/documents',
-    milestone: 6,
+    milestone: 5,
     description:
       'A private vault for identity, financial, tax, insurance, property and medical documents, linked to the records they support.',
   },
@@ -35,7 +35,7 @@ export const APP_MODULES = [
     id: 'calendar',
     label: 'Calendar',
     path: '/calendar',
-    milestone: 7,
+    milestone: 5,
     description:
       'Premium payments, renewals, maturities, document expiry and tax deadlines, with configurable reminders.',
   },

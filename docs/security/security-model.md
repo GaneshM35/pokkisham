@@ -1,10 +1,6 @@
 # Security model
 
-> **Current status (Milestone 3, Phase 4A): mandatory TOTP is implemented locally.
-> The application is not ready for real financial data or real documents.** Hosted MFA
-> checks have not been run. Before real data is entered, the remaining items under
-> [_Required before real data_](#required-before-real-data) must be done, including backups
-> and a tested restore. The dashboard still shows fictional sample data.
+See [the current roadmap](../development-roadmap.md) for web and Android vault, MFA, Calendar and notification evidence. iOS and operational recovery remain pending. Use synthetic data only.
 
 ## What exists now
 
@@ -136,9 +132,7 @@ Supabase's security advisor reports only expected items:
   check permissions inside;
 - Supabase's own `public.rls_auto_enable()` event-trigger helper.
 
-Last run, 19 Dec 2026, before the owner-link migration: all 19 checks passed, including a
-schema fingerprint showing the hosted database matched the repository migrations exactly.
-Until the new migration is pushed, the fingerprint and the owner-link check will fail.
+See the Phase 5D.6 report for later hosted evidence.
 
 ## Documents and storage
 
@@ -200,25 +194,25 @@ Limits that remain:
 
 ## Threat model (summary)
 
-| Threat                                         | Mitigation                                                           | Status                              |
-| ---------------------------------------------- | -------------------------------------------------------------------- | ----------------------------------- |
-| User reads another family's data               | Active-membership checks in RLS; composite same-family FKs           | ✅ Tested                           |
-| Admin reads a member's private records         | No admin override; admin and data permissions separate               | ✅ Tested                           |
-| Removed member keeps access                    | Every check requires `status = 'active'`; checked on each query      | ✅ Tested                           |
-| Member escalates their own role                | RPC-only writes; subset rule; no self-change                         | ✅ Tested                           |
-| Admin re-points a person at another login      | `linked_user_id` permanent; invitation check                         | ✅ Tested                           |
-| Manager links own login to a person's records  | Owner access withheld until the record manager confirms              | ✅ Tested                           |
-| Script steals the session                      | `httpOnly` cookies; nonce-based CSP                                  | ✅ Tested                           |
-| Invitation hijack                              | Hashed, single-use, expiring, bound to confirmed email               | ✅ Tested                           |
-| Tampered client sends forged IDs               | RLS `WITH CHECK`, RPC checks, composite FKs                          | ✅ Tested                           |
-| Secret key exposure                            | Not used by apps; never `NEXT_PUBLIC_`/`EXPO_PUBLIC_`; test guard    | ✅ Tested                           |
-| Aggregates bypass RLS                          | `security_invoker` views only; catalogue test                        | ✅ Tested                           |
-| Leaked document URL                            | Private bucket; 60-second URLs issued only after an RLS check        | ✅ Tested on development            |
-| Disguised or oversized upload                  | Magic-byte type check, exact size, SHA-256, bucket limits            | ✅ Tested on development            |
-| Document overwritten or deleted                | New version per upload; immutable versions; no client storage access | ✅ Tested on development            |
-| Sensitive data in logs                         | No values in audit entries; safe error mapping                       | Partial; review before real data    |
-| Account takeover                               | Strong passwords, confirmation; mandatory TOTP                       | Implemented locally; hosted pending |
-| Data loss (free tier has no automated backups) | Own scheduled backups + tested restore                               | **Pending**                         |
+| Threat                                         | Mitigation                                                           | Status                           |
+| ---------------------------------------------- | -------------------------------------------------------------------- | -------------------------------- |
+| User reads another family's data               | Active-membership checks in RLS; composite same-family FKs           | ✅ Tested                        |
+| Admin reads a member's private records         | No admin override; admin and data permissions separate               | ✅ Tested                        |
+| Removed member keeps access                    | Every check requires `status = 'active'`; checked on each query      | ✅ Tested                        |
+| Member escalates their own role                | RPC-only writes; subset rule; no self-change                         | ✅ Tested                        |
+| Admin re-points a person at another login      | `linked_user_id` permanent; invitation check                         | ✅ Tested                        |
+| Manager links own login to a person's records  | Owner access withheld until the record manager confirms              | ✅ Tested                        |
+| Script steals the session                      | `httpOnly` cookies; nonce-based CSP                                  | ✅ Tested                        |
+| Invitation hijack                              | Hashed, single-use, expiring, bound to confirmed email               | ✅ Tested                        |
+| Tampered client sends forged IDs               | RLS `WITH CHECK`, RPC checks, composite FKs                          | ✅ Tested                        |
+| Secret key exposure                            | Not used by apps; never `NEXT_PUBLIC_`/`EXPO_PUBLIC_`; test guard    | ✅ Tested                        |
+| Aggregates bypass RLS                          | `security_invoker` views only; catalogue test                        | ✅ Tested                        |
+| Leaked document URL                            | Private bucket; 60-second URLs issued only after an RLS check        | ✅ Tested on development         |
+| Disguised or oversized upload                  | Magic-byte type check, exact size, SHA-256, bucket limits            | ✅ Tested on development         |
+| Document overwritten or deleted                | New version per upload; immutable versions; no client storage access | ✅ Tested on development         |
+| Sensitive data in logs                         | No values in audit entries; safe error mapping                       | Partial; review before real data |
+| Account takeover                               | Strong passwords, confirmation; mandatory TOTP                       | Verified on development          |
+| Data loss (free tier has no automated backups) | Own scheduled backups + tested restore                               | **Pending**                      |
 
 ## Required before real data
 
@@ -231,8 +225,7 @@ Limits that remain:
 4. ✅ Document storage on the development project: private bucket, Edge Functions, and
    `npm run test:hosted` (Milestone 3, Phase 2). Production is not created.
 5. ☐ A backup job and a restore rehearsed end to end, documented in `docs/security/`.
-6. ☐ MFA required for every signed-in member. Implemented locally; enable TOTP on the
-   development project and verify with `npm run test:hosted` before treating it as hosted-complete.
+6. ✅ Mandatory MFA verified in development as recorded in Phase 5D.6.
 7. ☐ A logging review confirming no sensitive values are written.
 8. ✅ **Linking a login to an existing person needs the record manager's confirmation**
    (found in the Milestone 2 final review). A newly linked login gets no owner access
@@ -252,3 +245,7 @@ Limits that remain:
     holds test audit entries.
 
 Until all of these are done, treat this application as a prototype.
+
+## Existing exceptions
+
+Only self-service profile display name has a direct column update grant. Notification read receipts use a protected RPC without a separate audit entry. Neither exception applies to investment writes.

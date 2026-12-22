@@ -77,6 +77,24 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 - **Outstanding:** iOS unverified; backup gate; production scheduling off
 - **Next:** Later product milestones. Real family data remains blocked
 
+## Phase 6 — Investment management
+
+### 6.0 Architecture assessment
+
+- **Status:** COMPLETED WITH CONDITIONS
+- **Objective:** Design the investment module. No implementation
+- **Evidence:** [`docs/phase-6-investment-architecture-assessment.md`](phase-6-investment-architecture-assessment.md), [`docs/phase-6-investment-data-dictionary.md`](phase-6-investment-data-dictionary.md), [`docs/phase-6-financial-calculation-specification.md`](phase-6-financial-calculation-specification.md), [`docs/phase-6-implementation-roadmap.md`](phase-6-implementation-roadmap.md)
+- **Database:** None. Proposal only
+- **Security:** Account-level privacy recommended. Family Admin still has no private override. Totals must use only visible records
+- **Approved on 22 December 2026:** Revised decisions 1–20 and Phase 6A. Market-data licences not approved. Backup gate unchanged
+- **Next:** 6A foundation
+
+### 6A–6G Implementation
+
+- **Status:** NOT STARTED
+- **Objective:** Foundation, Indian equities, mutual funds, performance, international, other investments, import
+- **Approval:** 6A approved. Commit each completed phase separately.
+
 ## Later milestones
 
-Investments, insurance, liabilities, live net worth, reports, imports and production remain later work. Real family data stays blocked by the backup gate.
+Insurance, liabilities, live net worth, reports and production remain later work. Real family data stays blocked by the backup gate.

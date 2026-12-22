@@ -1,13 +1,6 @@
 # backend/
 
-Server-side concerns that are not part of a UI app.
-
-| Folder               | Purpose                                                | Status         |
-| -------------------- | ------------------------------------------------------ | -------------- |
-| `supabase/`          | Supabase CLI project: `config.jsonc`, SQL migrations   | Milestone 2 ✅ |
-| `database/`          | Schema conventions and RLS / authorization tests       | Milestone 2 ✅ |
-| `import-processors/` | Statement parsers (e.g. Zerodha), run server-side only | Milestone 4, 8 |
-| `scheduled-jobs/`    | Reminder generation and notifications                  | Milestone 7    |
+See [the current roadmap](../docs/development-roadmap.md) for web and Android vault, MFA, Calendar and notification evidence. iOS and operational recovery remain pending. Use synthetic data only.
 
 ## Migrations
 
@@ -24,6 +17,15 @@ through the dashboard.
 | `…20100000_document_upload_completion` | Service-role pending-upload lookup; login deletion may clear creator and uploader           |
 | `…20110000_login_deletion_memberships` | Login deletion may clear who revoked a membership; the revocation stays                     |
 | `…20120000_record_authorization`       | Audited grant/revoke, steward-only owners and manager, ended ownership history              |
+
+| `20261221090000_mandatory_mfa` | mandatory mfa |
+| `20261221094500_upload_finish_preflight` | upload finish preflight |
+| `20261222100000_document_metadata` | document metadata |
+| `20261223100000_grant_active_membership` | grant active membership |
+| `20261224100000_reminder_foundation` | reminder foundation |
+| `20261224110000_reminder_login_deletion` | reminder login deletion |
+| `20261224120000_document_reminder_integration` | document reminder integration |
+| `20261224130000_in_app_notifications` | in app notifications |
 
 ### Edge Functions
 
@@ -60,12 +62,9 @@ hosted project is never edited afterwards; fix forward with a new migration.
 Local stack, optional (requires Docker): `npx supabase start --workdir backend`, then
 `npx supabase db reset --workdir backend` to rebuild it from the migrations.
 
-### Regenerate TypeScript types (after linking)
+### Type updates
 
-```bash
-npx supabase gen types typescript --linked --schema public --workdir backend \
-  > packages/shared-types/src/database.ts && npx prettier --write packages/shared-types/src/database.ts
-```
+Review shared database types against the migrations in `supabase/migrations/`. Never rely on the CLI link.
 
 ## Rules
 

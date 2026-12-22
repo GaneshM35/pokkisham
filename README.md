@@ -6,12 +6,9 @@ Pokkisham (“treasure”) is a private family wealth platform: investments, ins
 documents, reminders and net worth for a whole family, with per-member ownership and
 privacy.
 
-> **Status: Milestone 3 — family workspaces, documents and mandatory TOTP locally.**
-> Sign-up, sign-in, password reset, family workspaces, invitations, roles, documents and
-> Postgres RLS are implemented. MFA is enforced in the local database and apps. The
-> dashboard still shows clearly labelled **fictional sample data**. Do not enter real
-> financial or personal information yet — see
-> [_Required before real data_](docs/security/security-model.md#required-before-real-data).
+Family workspaces, mandatory MFA, Documents, Calendar and in-app notifications are implemented on web and Android. Financial figures remain fictional. iOS verification and operational recovery are pending. Use synthetic data only.
+
+See the [current roadmap](docs/development-roadmap.md) and [development constitution](AGENTS.md).
 
 ## Repository
 
@@ -136,17 +133,4 @@ After editing `packages/ui-tokens/src/tokens.ts`, regenerate the web theme with
 - [Security model](docs/security/security-model.md) — current status, threat model, plan
 - [Environments](docs/operations/environments.md) — development vs production, targets, Vercel, mobile
 - [Backup architecture](docs/backup-architecture.md), [disaster-recovery runbook](docs/disaster-recovery-runbook.md), and [local disaster-recovery rehearsal](docs/local-disaster-recovery-rehearsal.md)
-
-## Roadmap
-
-| Milestone | Scope                                                                | Status  |
-| --------- | -------------------------------------------------------------------- | ------- |
-| 1         | Monorepo, web + mobile shells, shared packages, design system, docs  | ✅ Done |
-| 2         | Auth, family workspace, invitations, roles, RLS, authorization tests | ✅ Done |
-| 3         | Security, privacy, data protection and production readiness          | Active  |
-| 4         | Dashboard on real data, manual assets, valuations, net worth         |         |
-| 5         | Investments: stocks, funds, PPF/NPS, gold, FDs, bonds, transactions  |         |
-| 6         | Insurance: policies, premiums, renewals, claims                      |         |
-| 7         | Secure document vault                                                |         |
-| 8         | Calendar, reminders, notifications                                   |         |
-| 9         | Statement imports, XIRR, reports, OCR, AI assistant                  |         |
+- [Phase 6 investment architecture assessment](docs/phase-6-investment-architecture-assessment.md) — design only; implementation not started

@@ -50,3 +50,24 @@ Chronological notes. No credentials or secrets.
 - Local check: 387 tests. Hosted: 55 tests. Development cron remained SQL-only; `pg_net` stayed disabled
 - Verdict: PASS WITH CONDITIONS. iOS unverified. Production untouched. Real family data still blocked
 - Next: later product milestones after the backup gate
+
+## 2026-12-22 — Phase 6 investment architecture assessment
+
+- Inspected the repository, financial helpers, privacy model and Phase 5D state. Working tree was clean at `83316b6`
+- Wrote the investment architecture assessment, data dictionary, calculation specification and implementation roadmap
+- Recommended transactions as the source of truth, investment accounts as the privacy boundary, and manual prices before any licensed feed
+- No migration, application change, hosted deploy or paid service. Production untouched. Synthetic inspection only
+- Next: user review. Do not start Phase 6A until the design is approved
+
+## 2026-12-22 — Phase 6 final architecture revision
+
+- Reviewed the four Phase 6 documents against existing privacy, MFA, money and ownership rules
+- Separated account legal ownership from holding beneficial ownership
+- Replaced the single-row event model with immutable headers, lines and charges
+- Locked weighted-average performance cost, FIFO tax lots, cash-boundary XIRR and incomplete-data statuses
+- No migration, application change, hosted deploy or database write. Production and development projects untouched
+- Next: wait for explicit user approval. Do not start Phase 6A
+
+## 2026-12-22 — Phase 6.0 approval
+
+User approved the revised investment register and Phase 6A following assessment. Commit after each completed phase. Preserve synthetic-only development and all operational gates.
