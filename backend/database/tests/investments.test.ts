@@ -1,3 +1,5 @@
+import { replayInvestmentLedger } from '../../../packages/business-logic/src/investments';
+import type { InvestmentEvent } from '../../../packages/shared-types/src/investments';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createTestDatabase, type TestDatabase, type TestUser } from './support/harness';
 import { addUserToFamily, createFamily, memberIdOf, systemRoleId } from './support/scenario';
@@ -175,7 +177,7 @@ function post(id: string, key: string, event: object, correct?: string, user = o
   );
 }
 const ledger = (id: string, user = owner) =>
-  db.as(user, (s) => s.rpcValue<unknown[]>('investment_ledger', { p_account: id }));
+  db.as(user, (s) => s.rpcValue<InvestmentEvent[]>('investment_ledger', { p_account: id }));
 const deposit = { type: 'deposit', date: '2021-01-01', amount: '5000' };
 it('posts once, protects history and rejects altered retries or unsupported precision', async () => {
   const id = await create(),
@@ -231,4 +233,68 @@ it('keeps unknown cost null and exact large numbers as strings', async () => {
   expect(await ledger(id)).toMatchObject([
     { costStatus: 'unknown', lines: [{ amount: null, quantity: '1234567890123456.12345678' }] },
   ]);
+});
+it('moves FIFO fragments and independent WAC basis under dual authorization', async () => {
+  const a = await create(),
+    b = await create(),
+    i = await instrument();
+  await post(a, 'cash', deposit);
+  const buy = await post(a, 'one', {
+    type: 'buy',
+    instrument: i,
+    date: '2021-01-01',
+    amount: '1000',
+    quantity: '10',
+  });
+  await post(a, 'two', {
+    type: 'buy',
+    instrument: i,
+    date: '2022-01-01',
+    amount: '1200',
+    quantity: '10',
+  });
+  const transfer = (user: TestUser) =>
+    db.as(user, (s) =>
+      s.rpcValue<string>('transfer_investment', {
+        p_from: a,
+        p_to: b,
+        p_key: 'transfer',
+        p_instrument: i,
+        p_date: '2023-01-01',
+        p_quantity: '12',
+      }),
+    );
+  await expect(transfer(admin)).rejects.toThrow();
+  const out = await transfer(owner);
+  expect(await transfer(owner)).toBe(out);
+  const dest = await ledger(b);
+  expect(replayInvestmentLedger('INR', dest).holdings[0]).toMatchObject({
+    quantity: '12',
+    remainingCost: { value: { amount: '1320' } },
+    lots: [{ cost: { value: { amount: '1000' } } }, { cost: { value: { amount: '240' } } }],
+  });
+  expect(replayInvestmentLedger('INR', await ledger(a)).holdings[0]).toMatchObject({
+    quantity: '8',
+    remainingCost: { value: { amount: '880' } },
+    lots: [{ cost: { value: { amount: '960' } } }],
+  });
+  expect(JSON.stringify(dest)).not.toContain(a);
+  expect(JSON.stringify(dest)).not.toContain(out);
+  expect(dest).toMatchObject([
+    {
+      type: 'transfer_in',
+      lines: [
+        { quantity: '12.00000000', amount: expect.stringMatching(/^1320\.0+$/) },
+        { acquired: '2021-01-01', quantity: '10.00000000' },
+        { acquired: '2022-01-01', quantity: '2.00000000' },
+      ],
+    },
+  ]);
+  await expect(post(a, 'undo', { type: 'reversal' }, buy)).rejects.toThrow(/dependent/);
+  const reverse = () =>
+    db.as(owner, (s) =>
+      s.rpcValue('reverse_investment_transfer', { p_from: a, p_to: b, p_out: out, p_key: 'undo' }),
+    );
+  expect(await reverse()).toEqual(await reverse());
+  expect(await ledger(b)).toHaveLength(2);
 });
