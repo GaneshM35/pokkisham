@@ -162,3 +162,71 @@ it('beneficial ownership alone cannot expose a holding or account', async () => 
     ),
   ).toEqual([]);
 });
+function post(id: string, key: string, event: object, correct?: string, user = owner) {
+  return db.as(user, (s) =>
+    s.rpcValue<string>('post_investment_event', {
+      p_account: id,
+      p_key: key,
+      p_event: JSON.stringify(event),
+      p_correct: correct ?? null,
+    }),
+  );
+}
+const ledger = (id: string, user = owner) =>
+  db.as(user, (s) => s.rpcValue<unknown[]>('investment_ledger', { p_account: id }));
+const deposit = { type: 'deposit', date: '2021-01-01', amount: '5000' };
+it('posts once, protects history and rejects altered retries or unsupported precision', async () => {
+  const id = await create(),
+    i = await instrument();
+  const key = await post(id, 'deposit', deposit);
+  expect(await post(id, 'deposit', deposit)).toBe(key);
+  for (const amount of ['5001', '1.00001', 5000])
+    await expect(
+      post(id, String(amount), { ...deposit, amount }, undefined, admin),
+    ).rejects.toThrow();
+  await expect(post(id, 'deposit', { ...deposit, amount: '5001' })).rejects.toThrow(/conflict/);
+  for (const amount of ['1.00001', 5000])
+    await expect(post(id, String(amount), { ...deposit, amount })).rejects.toThrow(/decimal/);
+  const buy = {
+    type: 'buy',
+    instrument: i,
+    date: '2021-01-01',
+    quantity: '10.00000001',
+    amount: '1000',
+    fee: '20',
+  };
+  const trade = await post(id, 'buy', buy);
+  expect(await ledger(id, admin)).toEqual([]);
+  expect(await ledger(id)).toMatchObject([
+    {},
+    {
+      lines: [{ quantity: '10.00000001' }, { amount: '-1020.0000' }],
+      charges: [{ amount: '20.0000' }],
+    },
+  ]);
+  await expect(post(id, 'reverse', { type: 'reversal' }, key)).rejects.toThrow(/negative/);
+  await expect(post(id, 'sell', { ...buy, type: 'sell', quantity: '11' })).rejects.toThrow(
+    /negative/,
+  );
+  await expect(post(id, 'replace', { ...buy, amount: '6000' }, trade)).rejects.toThrow(/negative/);
+  expect(await ledger(id)).toHaveLength(2);
+  await post(id, 'replace', { ...buy, amount: '300' }, trade);
+  expect(await ledger(id)).toHaveLength(4);
+  await expect(post(id, 'duplicate', { type: 'reversal' }, trade)).rejects.toThrow();
+  await expect(
+    db.root.query('delete from public.investment_events where id=$1', [trade]),
+  ).rejects.toThrow(/immutable/);
+});
+it('keeps unknown cost null and exact large numbers as strings', async () => {
+  const id = await create(),
+    i = await instrument();
+  await post(id, 'open', {
+    type: 'opening_position',
+    date: '2020-01-01',
+    instrument: i,
+    quantity: '1234567890123456.12345678',
+  });
+  expect(await ledger(id)).toMatchObject([
+    { costStatus: 'unknown', lines: [{ amount: null, quantity: '1234567890123456.12345678' }] },
+  ]);
+});
