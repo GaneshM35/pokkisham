@@ -8,3 +8,4 @@ export * from './dates';
 export * from './reminders';
 export * from './overview';
 export * from './roles';
+export * from './investments';

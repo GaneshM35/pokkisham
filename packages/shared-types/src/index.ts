@@ -18,3 +18,4 @@ export type {
   RecordPrivacy,
   RoleKind,
 } from './database';
+export * from './investments';

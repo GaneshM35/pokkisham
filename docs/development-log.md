@@ -77,3 +77,5 @@ User approved the revised investment register and Phase 6A following assessment.
 - 6A.3 — separate legal shares, statement holders and beneficial ownership. Local investment and catalogue suites passed 23 tests.
 
 - 6A.4 — post and correct immutable cash and security events atomically. Local investment and catalogue suites passed 25 tests.
+
+- 6A.5 — Decimal replay, FIFO fragments and WAC. Focused suites passed 28 tests. Replaced the direct holding fixture with the posting RPC and verified database type checking.

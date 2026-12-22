@@ -140,14 +140,16 @@ it('never feeds economic owners into the access registry', async () => {
 it('beneficial ownership alone cannot expose a holding or account', async () => {
   const id = await create(),
     i = await instrument();
-  const [{ holding }] = await db.root.query<{ holding: string }>(
-    `
- with h as (insert into public.investment_holdings(account_id,family_id,instrument_id,opened_on)
- values($1,$2,$3,'2021-01-01') returning id)
- insert into public.investment_holding_owners(account_id,family_id,holding_id,member_id,share_percent,effective_from)
- select $1,$2,id,$4,100,'2021-01-01' from h returning holding_id as holding`,
-    [id, family, i, person],
+  await post(id, 'opening', {
+    type: 'opening_position',
+    date: '2021-01-01',
+    quantity: '1',
+    instrument: i,
+  });
+  const [row] = await db.as(owner, (s) =>
+    s.query<{ id: string }>('select id from public.investment_holdings where account_id=$1', [id]),
   );
+  const holding = row!.id;
   await db.as(owner, (s) =>
     s.rpc('set_investment_owners', {
       p_account: id,
