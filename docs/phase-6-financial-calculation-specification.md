@@ -490,3 +490,7 @@ The engine must keep these separate:
 - FIFO tax gain versus WAC performance or XIRR
 
 Member beneficial-owner amounts for one visible holding must add back to that holding’s family amount.
+
+## File reconciliation — permanent decision 21
+
+Follow the [Zerodha-first adapter brief](phase-6b-i-zerodha-report-design.md). Count each confirmed execution, dividend and cash movement once across reports. Unknown costs remain unknown. Keep aggregate charges at original scope pending explicit allocation approval. Compare dated holdings and realized gains to broker statements without posting discrepancies or substituting broker tax P&L for WAC. Flag missing history, unclassified activity and unresolved differences before confirmation.

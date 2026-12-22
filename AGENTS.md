@@ -52,3 +52,9 @@ Stop and ask before production changes, paid services, destructive data changes,
 ## Autonomous work
 
 Inspect the repository, implement the next approved roadmap milestone, test it, document it, and continue unless an approval gate is involved. Do not restart completed work.
+
+## Permanent investment import decision
+
+File-based investment imports are mandatory. Zerodha Console is the first broker adapter. No broker credentials, Kite or direct broker API dependency. Keep the accounting engine broker-neutral. Follow [decision 21 and the import review brief](docs/phase-6b-i-zerodha-report-design.md). Never guess layouts or manufacture missing values. Preserve source evidence, charge scope and private account boundaries. Require explicit confirmation before atomic posting and separate approval for allocations or external processing.
+
+Phase 6B must support future imports in its accounting and UI. Stop after 6B. Phase 6B-I follows 6B before 6C and requires explicit scope and parser-contract approval before implementation. Phase 6G expands broker and investment coverage. Use verified synthetic fixtures only. Keep all existing security and backup gates. Test, document and commit each completed subphase locally. No GitHub push or history rewrite without approval.

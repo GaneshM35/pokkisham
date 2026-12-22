@@ -96,11 +96,17 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 - Five migrations through `20261224180000_investment_values.sql` applied to synthetic development. Local check passed 405 tests. Hosted 52 passed plus 4 on targeted retry. New migrations must sort after this version.
 - Investment screens remain locked and financial cards remain synthetic. No production, real data, market feeds or backup changes. Next product milestone is 6B.
 
-### 6B–6G Implementation
+### 6B Indian equities and ETFs — IN PROGRESS
 
-- **Status:** NOT STARTED
-- **Objective:** Indian equities, mutual funds, performance, international, other investments, import
-- **Approval:** 6A approved. Commit each completed phase separately.
+Approved subject to successful 6A verification. Stop and report critical defects before implementation. Complete contracts, instruments, transactions, corporate actions and income, valuations, web, Android, verification and final report in sequence. Test, document and commit each subphase. Keep accounting and both UIs compatible with file evidence. Stop after 6B.
+
+### 6B-I Zerodha Report Import and Reconciliation — BLOCKED
+
+Permanent [decision 21](phase-6b-i-zerodha-report-design.md) requires file-based ingestion without broker API access. Zerodha Console first. No implementation before scope and versioned parser contracts are reviewed and approved.
+
+### 6C–6G — NOT STARTED
+
+6C mutual funds follows 6B-I and requires approval. Then performance, international and other investments. 6G expands file ingestion to additional brokers and broader investment products.
 
 ## Later milestones
 

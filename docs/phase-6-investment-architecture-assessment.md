@@ -537,7 +537,7 @@ Legal account owners and holding beneficial owners are effective-dated.
 
 ## 15. Import and reconciliation architecture
 
-Imports remain 6G. 6A events still carry source and account-scoped idempotency.
+[Decision 21](phase-6b-i-zerodha-report-design.md) requires Zerodha Console files in 6B-I before 6C. 6G expands coverage. 6A events still carry source and account-scoped idempotency.
 
 Uploaded files stay private. Parsing writes staging rows only. Confirmation is atomic. Statements are evidence. The user confirms. Reconciliation reports differences. Nothing is overwritten silently.
 
@@ -619,11 +619,12 @@ Other risks:
 | -------------------- | ---------------------------------------------------------------------------------------------------- |
 | 6A Foundation        | Accounts, holdings, events, lines, ownership periods, RLS, transfer lineage and accounting contracts |
 | 6B Indian equities   | First listed-market use, including corporate actions and income                                      |
+| 6B-I Zerodha         | File import and reconciliation after separate scope and parser approval                              |
 | 6C Mutual funds      | Schemes, folios, SIP, switches, IDCW                                                                 |
 | 6D Performance       | Full XIRR, exposure and dashboard integration                                                        |
 | 6E International     | USD events and historical FX                                                                         |
 | 6F Other investments | PPF, NPS, FD, bonds, gold, SGB                                                                       |
-| 6G Import            | Needs stable events, idempotency and reconciliation                                                  |
+| 6G Import            | Additional broker adapters and broader investment imports                                            |
 
 No phase should begin until this revised assessment is approved.
 
@@ -663,7 +664,7 @@ These are already in force and are not reopened here:
 | 11  | FX versus local return                     | Store original amounts; convert each flow at its dated rate; show local, FX contribution and reporting return | Today’s rate must not rewrite cost                                    | Family XIRR needs one reporting currency        | Manual FX entry burden                                                      | Approved      |
 | 12  | Tax lots, partial sales, corporate actions | FIFO tax lots; WAC performance; bonus child lots; transfers carry lots                                        | Matches demat FIFO guidance and keeps P&L stable                      | Two cost figures                                | Official tax rules must be re-verified later                                | Approved      |
 | 13  | Broker account versus portfolio            | Keep separate                                                                                                 | Statements reconcile to accounts                                      | Portfolio is optional                           | Naming confusion                                                            | Approved      |
-| 14  | Imported statements authoritative?         | No. Evidence plus confirmation                                                                                | Silent overwrite would destroy history                                | Import waits for 6G                             | Parser drift                                                                | Approved      |
+| 14  | Imported statements authoritative?         | No. Evidence plus confirmation                                                                                | Silent overwrite would destroy history                                | Zerodha in 6B-I                                 | Parser drift                                                                | Approved      |
 
 ### New decisions introduced by this revision
 
@@ -677,6 +678,10 @@ These are already in force and are not reopened here:
 | 20  | Unknown numeric results            | Status plus reason, never 0% or zero cost         | Zero is a real financial value            | UI must show incomplete                       | More result states to display                  | Approved      |
 
 ---
+
+### Decision 21 — Mandatory file-based investment ingestion
+
+Approved by the product owner on 22 December 2026. Zerodha Console first, independent of broker credentials and Kite. The [adapter design and acceptance matrix](phase-6b-i-zerodha-report-design.md) governs evidence, versioning, security, preview, atomic confirmation, reconciliation and corrections. 6B must be compatible. 6B-I implementation approval is pending. It precedes 6C. 6G extends coverage.
 
 ## Sources cited
 

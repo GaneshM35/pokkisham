@@ -53,7 +53,7 @@ Common rules for every later phase:
 
 ## Phase 6B — Indian equities
 
-- **Status:** NOT STARTED
+- **Status:** IN PROGRESS pending 6A review. Preserve [decision 21](phase-6b-i-zerodha-report-design.md) in transactions, identity, evidence and both UIs. Stop after 6B.
 - **Objectives:** NSE/BSE stocks and ETFs, corporate actions, family manual prices, dividends and income
 - **Dependencies:** 6A
 - **Database:** Corporate-action definitions; income and withholding lines already supported by 6A line kinds
@@ -67,11 +67,15 @@ Common rules for every later phase:
 - **Approval gates:** Any exchange or vendor data licence
 - **Migration safety:** Additive only; no rewrite of 6A event history
 
+## Phase 6B-I — Zerodha Report Import and Reconciliation
+
+**BLOCKED** pending explicit approval of scope and parser contracts. Follow the [permanent file ingestion requirement](phase-6b-i-zerodha-report-design.md). No Kite dependency. Phase 6G extends this adapter architecture.
+
 ## Phase 6C — Mutual funds
 
 - **Status:** NOT STARTED
 - **Objectives:** Schemes, folios, SIP, switches, redemption, IDCW, family manual NAV
-- **Dependencies:** 6A; 6B helpful but not required
+- **Dependencies:** 6A, 6B, 6B-I and explicit approval
 - **Database:** `mutual_fund_schemes`, `sip_plans`
 - **Backend:** Scheme identity by AMFI code and ISIN; switch as one header with lines; IDCW payout and reinvestment
 - **Web:** Fund holdings, SIP list, event history
@@ -131,11 +135,11 @@ Common rules for every later phase:
 - **Approval gates:** Paid price sources for gold or bonds
 - **Migration safety:** Additive metadata; no destructive product-table split
 
-## Phase 6G — Import and reconciliation
+## Phase 6G — Additional broker adapters and broader imports
 
 - **Status:** NOT STARTED
-- **Objectives:** CSV, statements, staging, preview, confirmation, reconciliation
-- **Dependencies:** Stable 6A–6C events; private Storage pattern
+- **Objectives:** Extend the 6B-I pipeline to additional brokers and products
+- **Dependencies:** Reviewed 6B-I adapter pipeline and later product events
 - **Database:** Import batches, rows, reconciliation items
 - **Backend:** Atomic confirm; duplicate detection; no silent overwrite
 - **Web:** Import wizard

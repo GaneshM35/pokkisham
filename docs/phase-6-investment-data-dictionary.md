@@ -395,7 +395,9 @@ Optional grouping. Portfolio visibility never grants account access. A portfolio
 
 Instruction only. Each instalment still posts an ordinary event.
 
-### `import_batches`, `import_rows`, `reconciliation_items` — 6G
+### `import_batches`, `import_rows`, `reconciliation_items` — 6B-I, expanded in 6G
+
+[Decision 21](phase-6b-i-zerodha-report-design.md) requires broker-neutral evidence with version, file digest, account, source reference, locator, classification, original charge scope and many-to-many event links. Separate source observations from confirmed events. These are conceptual fields pending verified parser contracts.
 
 Family-financial. Staging only until confirmation. `raw_payload` is account-visible and never written to audit logs. Files stay in private Storage.
 
