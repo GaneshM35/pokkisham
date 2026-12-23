@@ -90,3 +90,7 @@ User approved the revised investment register and Phase 6A following assessment.
 ## 2026-12-22 — Phase 6A.9 ledger integrity
 
 [Remediation report](phase-6a-9-ledger-integrity-remediation.md). Verified immutable execution claims through migration 20261224190000 in synthetic development. The initial lock failed before changes and the explicit transaction retry succeeded. Local 416 passed, hosted 57 passed, both post-deployment audits clean. Stop for review. Phase 6B remains blocked.
+
+## 2026-12-23 — Phase 6A.10 and 6B
+
+Foundation authorization remediation accepted at `f893afb`. [Indian equity and ETF delivery report](phase-6b-implementation-report.md) records the manual ledger, screens, four migrations, verification, limits and backup readiness timing. Stop before any broker parsing or mutual fund implementation. Refresh backup readiness before future pushes.

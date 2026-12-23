@@ -38,7 +38,7 @@ wac(holding_id,n,quantity,cost) as (
   select w.holding_id,s.n,s.balance,
     case when s.balance=0 then 0
       when s.event_type='opening_position' then case when s.cost_status='known' then s.gross end
-      when s.event_type in ('split','bonus') then w.cost when s.event_type in ('buy','rights') then w.cost-s.cash
+      when s.event_type='dividend' then w.cost+s.gross when s.event_type in ('split','bonus') then w.cost when s.event_type in ('buy','rights') then w.cost-s.cash
       when s.event_type='transfer_in' then w.cost+s.carried
       else (w.cost*s.balance)::numeric(100,50)/nullif(w.quantity,0) end
   from wac w join steps s on s.holding_id=w.holding_id and s.n=w.n+1
@@ -77,14 +77,17 @@ checks as (
       or exists(select 1 from public.investment_event_charges c where c.event_id=r.id))
   union all
   select 'cash_mismatch' from steps where cash_balance<0 or currency<>account_currency
-    or cash_count<>case when event_type in ('buy','sell','rights','dividend','deposit','withdrawal') then 1 else 0 end
+    or cash_count<>case when body ? 'reinvestedUnits' then 0 when event_type in ('buy','sell','rights','dividend','deposit','withdrawal') then 1 else 0 end
     or fees<>coalesce((body->>'fee')::numeric,(select sum(value::numeric) from jsonb_each_text(body->'charges')),0)
     or cash is distinct from case event_type
       when 'deposit' then (body->>'amount')::numeric when 'withdrawal' then -(body->>'amount')::numeric
-      when 'dividend' then (body->>'amount')::numeric-coalesce((body->>'withholding')::numeric,0)-coalesce((body->>'deductions')::numeric,0) when 'rights' then -gross-fees when 'buy' then -gross-fees when 'sell' then gross-fees end
+      when 'dividend' then case when not (body ? 'reinvestedUnits') then (body->>'amount')::numeric-coalesce((body->>'withholding')::numeric,0)-coalesce((body->>'deductions')::numeric,0) end when 'rights' then -gross-fees when 'buy' then -gross-fees when 'sell' then gross-fees end
   union all
   select 'holding_mismatch' from steps s where balance<0
-    or security_count<>case when event_type in ('deposit','withdrawal','dividend') then 0 else 1 end
+    or security_count<>case when body ? 'reinvestedUnits' then 1 when event_type in ('deposit','withdrawal','dividend') then 0 else 1 end
+    or (event_type='dividend' and body ? 'reinvestedUnits' and
+        (units is distinct from (body->>'reinvestedUnits')::numeric or
+         gross is distinct from (body->>'amount')::numeric-coalesce((body->>'withholding')::numeric,0)-coalesce((body->>'deductions')::numeric,0)))
     or (event_type='opening_position' and (n<>1 or (cost_status='unknown')<>(gross is null)))
     or (event_type in ('buy','rights','sell','opening_position') and
       (gross is distinct from (body->>'amount')::numeric

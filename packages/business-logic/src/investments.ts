@@ -77,7 +77,15 @@ export function replayInvestmentLedger(
       const gross = amount(e.lines.find((l) => l.kind === 'income'));
       const tax = amount(e.lines.find((l) => l.kind === 'withholding'));
       const other = amount(e.lines.find((l) => l.kind === 'cost_adjust'));
-      const net = amount(movement);
+      const reinvested = e.lines.find((l) => l.kind === 'security');
+      const net = amount(reinvested ?? movement);
+      if (
+        reinvested &&
+        (movement ||
+          net.isZero() ||
+          reinvested.holding !== e.lines.find((l) => l.kind === 'income')?.holding)
+      )
+        invalid();
       if (
         e.lines.length !== 4 ||
         gross.lte(0) ||
@@ -87,18 +95,25 @@ export function replayInvestmentLedger(
         !gross.minus(tax).minus(other).eq(net)
       )
         invalid();
-      cash = cash.plus(net);
+      if (!reinvested) cash = cash.plus(net);
       income = income.plus(net);
       grossIncome = grossIncome.plus(gross);
       withheld = withheld.plus(tax);
       deductions = deductions.plus(other);
-      continue;
+      if (!reinvested) continue;
     }
     for (const charge of e.charges) charges = charges.plus(dec(charge.amount));
     const cashOnly = e.type === 'deposit' || e.type === 'withdrawal';
     const trade = e.type === 'rights' || e.type === 'buy' || e.type === 'sell';
     const transfer = e.type === 'bonus' || e.type === 'transfer_in' || e.type === 'transfer_out';
-    if (!cashOnly && !trade && !transfer && e.type !== 'split' && e.type !== 'opening_position')
+    if (
+      !cashOnly &&
+      !trade &&
+      !transfer &&
+      e.type !== 'dividend' &&
+      e.type !== 'split' &&
+      e.type !== 'opening_position'
+    )
       invalid();
     if (
       e.lines.filter((l) => l.kind === 'cash').length !== (cashOnly || trade ? 1 : 0) ||

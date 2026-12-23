@@ -53,7 +53,7 @@ Common rules for every later phase:
 
 ## Phase 6B — Indian equities
 
-- **Status:** Approved 23 December 2026 following [6A.10 review](phase-6a-10-authorization-concurrency-remediation.md). Preserve [decision 21](phase-6b-i-zerodha-report-design.md) in transactions, identity, evidence and both UIs. Stop after 6B.
+- **Status:** [Completed with conditions](phase-6b-implementation-report.md) after acceptance of both foundation remediations. Preserve [decision 21](phase-6b-i-zerodha-report-design.md) in transactions, identity, evidence and both UIs. Stop after 6B.
 - **Objectives:** NSE/BSE stocks and ETFs, corporate actions, family manual prices, dividends and income
 - **Dependencies:** 6A
 - **Database:** Corporate-action definitions; income and withholding lines already supported by 6A line kinds
@@ -163,4 +163,4 @@ Common rules for every later phase:
 
 ## Stop point
 
-User approval received 22 December 2026 for the revised assessment and 6A. Commit each completed phase. The 6A.9 approval requires stopping for review before 6B.
+Phase 6B approved 23 December 2026. Stop after 6B. Proceed to 6B-I only after explicit approval of scope and versioned parser contracts. 6C requires separate approval.

@@ -6,7 +6,7 @@ Pokkisham (“treasure”) is a private family wealth platform: investments, ins
 documents, reminders and net worth for a whole family, with per-member ownership and
 privacy.
 
-Family workspaces, mandatory MFA, Documents, Calendar and in-app notifications are implemented on web and Android. Financial figures remain fictional. iOS verification and operational recovery are pending. Use synthetic data only.
+Family workspaces, mandatory MFA, Documents, Calendar, in-app notifications and manual Indian equity and ETF management are implemented on web and Android. Financial figures remain fictional. iOS verification and operational recovery are pending. Use synthetic data only.
 
 See the [current roadmap](docs/development-roadmap.md) and [development constitution](AGENTS.md).
 
@@ -21,7 +21,7 @@ packages/
   shared-types/     Domain types and enumerations
   business-logic/   Decimal-safe money, FX, net worth, allocation, returns, formatting
   validation/       zod schemas (auth, workspace, records, environment variables)
-  api-client/       Supabase client factory for non-Next runtimes
+  api-client/       Supabase client factory and shared investment workflows
   ui-tokens/        Brand colours, type, spacing → generated Tailwind theme
   demo-data/        Fictional sample family (remove once real data exists)
 backend/
@@ -133,4 +133,4 @@ After editing `packages/ui-tokens/src/tokens.ts`, regenerate the web theme with
 - [Security model](docs/security/security-model.md) — current status, threat model, plan
 - [Environments](docs/operations/environments.md) — development vs production, targets, Vercel, mobile
 - [Backup architecture](docs/backup-architecture.md), [disaster-recovery runbook](docs/disaster-recovery-runbook.md), and [local disaster-recovery rehearsal](docs/local-disaster-recovery-rehearsal.md)
-- [Phase 6 investment architecture assessment](docs/phase-6-investment-architecture-assessment.md) — [6A foundation report](docs/phase-6a-implementation-report.md)
+- [Phase 6 investment architecture assessment](docs/phase-6-investment-architecture-assessment.md) — [6A foundation report](docs/phase-6a-implementation-report.md) · [6B implementation report](docs/phase-6b-implementation-report.md)

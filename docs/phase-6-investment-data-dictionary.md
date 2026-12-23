@@ -432,3 +432,10 @@ Derived only. Not client-writable. Invalidated by a source watermark of the late
 | Derived          | holdings cache, tax lots                                                                                                         | Same as the parent account                            |
 
 Search for an instrument never returns another family’s accounts. A holding appears only through a visible account.
+
+## Implemented Phase 6B additions
+
+- `instruments.family_id` is null for the curated public catalogue. Family-created INR equity and ETF names require active membership and protected access. `indian_listings` stores the family, instrument, ISIN, NSE and BSE symbols and half-open validity dates. Both listings resolve to one holding. The manual namespace conservatively reserves historical identifiers.
+- `investment_events.event_type` adds rights, split, bonus and dividend. Ratio numerators and denominators come from the immutable request. The authorized projection includes reference, source, ratio and settlement date. Account-local IDs remain the display keys.
+- `investment_event_charges` separates brokerage, STT, GST, stamp, exchange, SEBI and other verified trade charges. The legacy aggregate fee input and the classified object are mutually exclusive.
+- Dividend lines store gross income, withholding and other deductions (cost_adjust on this type). A receipt has a net cash line. A fully reinvested distribution has a security line instead. Split security lines contain the signed change. Bonus uses a security increase and linked lot fragments, which do not count twice.

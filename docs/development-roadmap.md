@@ -94,7 +94,7 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 - 6A.1 completed. [Implementation contracts](phase-6a-contracts.md) refine the 20 approved decisions. Baseline check passed 387 tests.
 - 6A.2–6A.8 delivered account and holding ownership, ledger, replay, transfers, valuations and verification. [Implementation report](phase-6a-implementation-report.md).
 - Five migrations through `20261224180000_investment_values.sql` applied to synthetic development. Local check passed 405 tests. Hosted 52 passed plus 4 on targeted retry. New migrations must sort after this version.
-- Investment screens remain locked and financial cards remain synthetic. No production, real data, market feeds or backup changes. Next product milestone is 6B.
+- At the 6A baseline investment screens were locked and financial cards were synthetic. No production, real data, market feeds or backup changes. The 6B update below supersedes this baseline.
 
 ### 6A.9 Ledger integrity remediation — COMPLETED
 
@@ -104,9 +104,9 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 
 [Remediation and foundation checklist](phase-6a-10-authorization-concurrency-remediation.md). Migration `20261224200000_permission_lifecycle.sql` on synthetic development. Local 417 and hosted 57 passed. Independent PostgreSQL transaction schedules passed. Accepted at `f893afb`.
 
-### 6B Indian equities and ETFs — IN PROGRESS
+### 6B Indian equities and ETFs — COMPLETED WITH CONDITIONS
 
-Approved 23 December 2026. See [contracts](phase-6b-contracts.md). Stop and report critical defects before implementation. Complete contracts, instruments, transactions, corporate actions and income, valuations, web, Android, verification and final report in sequence. Test, document and commit each subphase. Keep accounting and both UIs compatible with file evidence. Stop after 6B.
+Approved 23 December 2026. [Contracts](phase-6b-contracts.md) and [implementation report](phase-6b-implementation-report.md). Manual INR demat workflows on web and Android, development migrations through 20261225040000. Signed-in visual QA, operational recovery and iOS remain outstanding. Overview uses samples. Stop for owner review. No import implementation or 6C without explicit approval.
 
 ### 6B-I Zerodha Report Import and Reconciliation — BLOCKED
 

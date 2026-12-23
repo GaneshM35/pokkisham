@@ -500,3 +500,9 @@ Follow the [Zerodha-first adapter brief](phase-6b-i-zerodha-report-design.md). C
 Every correction adds a reversal and replacement atomically. Exclude the reversal and its original from all economic calculations. Replay surviving records by trade date then sequence, including later disposals and fees, to rebuild cash, quantity, WAC, realized results and FIFO lots. Identity reservations are metadata and never enter balances. A failed correction must preserve every balance, lot, beneficial exposure, audit entry and prior claim. Use the ownership set applicable at the measurement date. A prior outbound transfer constrains replay until its dependent history is reversed.
 
 The [6A.9 worked regression](phase-6a-9-ledger-integrity-remediation.md) covers a conflicting correction, successive valid corrections and a partial sale. Reference matching does not replace account-scoped retry protection or the future cross-report reconciliation in decision 21.
+
+## 6B implementation notes
+
+Only whole-unit results for each open lot are supported for ratios. A split uses new units per existing units, including consolidation. A bonus uses additional units per existing units. Both preserve remaining performance basis. Rights are paid acquisitions. Net dividends add to income and either cash or the basis of a same-holding reinvestment. Keep only one settlement effect. A separate discretionary purchase requires its own execution reference.
+
+For the current INR view, ignore observations before the last active split or bonus. Prefer the latest date, then a private override, a statement and finally a family manual quote. Only explicit unit prices enter quantity times price. Historical totals are never added to that result. Mark earlier prices stale and show the source date. See the [financial verification](phase-6b-implementation-report.md).

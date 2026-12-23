@@ -51,6 +51,7 @@ export type InvestmentPosting =
     })
   | (TradeMetadata & {
       type: 'dividend';
+      reinvestedUnits?: DecimalString;
       instrument: UUID;
       reference: string;
       amount: DecimalString;

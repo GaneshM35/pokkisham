@@ -968,3 +968,51 @@ it('rejects backdated invalidations and replays dividend corrections atomically'
   const audit = readFileSync(new URL('../hosted/ledger-integrity.sql', import.meta.url), 'utf8');
   expect((await db.root.query(audit))[0]).toMatchObject({ failures: 0 });
 });
+
+it('posts a fully reinvested distribution as one reversible acquisition without broker cash', async () => {
+  const a = await create(),
+    i = await instrument();
+  await post(a, 'open', {
+    type: 'opening_position',
+    instrument: i,
+    date: '2021-01-01',
+    quantity: '10',
+    amount: '1000',
+  });
+  const distribution = {
+    type: 'dividend',
+    date: '2021-04-01',
+    instrument: i,
+    reference: 'REINVEST',
+    amount: '120',
+    withholding: '20',
+    reinvestedUnits: '2',
+  };
+  await expect(post(a, 'invalid', { ...distribution, reinvestedUnits: '0' })).rejects.toThrow();
+  const event = await post(a, 'income', distribution);
+  await expect(post(a, 'duplicate', distribution)).rejects.toThrow();
+  const entries = await ledger(a);
+  expect(entries).toHaveLength(2);
+  expect(replayInvestmentLedger('INR', entries)).toMatchObject({
+    income: { amount: '100' },
+    cash: { amount: '0' },
+    holdings: [
+      {
+        quantity: '12',
+        remainingCost: { value: { amount: '1100' } },
+        lots: [
+          { quantity: '10' },
+          { quantity: '2', acquired: '2021-04-01', cost: { value: { amount: '100' } } },
+        ],
+      },
+    ],
+  });
+  const audit = readFileSync(new URL('../hosted/ledger-integrity.sql', import.meta.url), 'utf8');
+  expect((await db.root.query(audit))[0]).toMatchObject({ failures: 0 });
+  await post(a, 'reverse', { type: 'reversal' }, event);
+  expect(replayInvestmentLedger('INR', await ledger(a))).toMatchObject({
+    income: { amount: '0' },
+    cash: { amount: '0' },
+    holdings: [{ quantity: '10' }],
+  });
+});

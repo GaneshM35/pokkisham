@@ -366,6 +366,12 @@ export function equityFields(view: EquityView, op: Operation) {
       if (op === 'dividend') {
         add('withholding', 'Withheld ₹');
         add('deductions', 'Other deductions ₹');
+        add(
+          'reinvestedUnits',
+          'Units if all net income was reinvested in this holding (blank for cash)',
+          undefined,
+          true,
+        );
       }
       if (['buy', 'sell', 'rights'].includes(op)) {
         add('price', 'Execution price ₹');

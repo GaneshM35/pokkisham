@@ -489,6 +489,19 @@ describe.skipIf(!enabled)(`hosted record authorization (run ${run})`, () => {
     });
     expect(after.transactions).toHaveLength(4);
     expect(after.metrics['Net income']).toContain('45');
+    await submitEquity(c, view, 'dividend', {
+      date: '2021-04-01',
+      instrument,
+      reference: 'REINV',
+      amount: '60',
+      withholding: '5',
+      deductions: '0',
+      reinvestedUnits: '1',
+    });
+    const reinvested = (await loadEquity(c, f, id)).detail!;
+    expect(reinvested.holdings[0]?.quantity).toBe('21');
+    expect(reinvested.metrics.Cash).toBe(after.metrics.Cash);
+    expect(reinvested.metrics['Net income']).toContain('100');
     expect((await loadEquity(clients.admin as PokkishamClient, f, id)).detail).toBeNull();
     expect((await loadEquity(clients.outsider as PokkishamClient, f, id)).instruments).toEqual([]);
   });

@@ -553,7 +553,7 @@ Label all totals as scoped to visible accounts. Never signal the existence of a 
 
 Overview cards keep using `buildFamilyOverview()` after the snapshot is assembled from authorized live investments. Until then, sample figures stay labelled.
 
-Investments navigation stays locked until an implementation phase delivers authorized live screens.
+[Phase 6B](phase-6b-implementation-report.md) unlocked the protected manual INR demat screens on web and Android. The dashboard retains sample values.
 
 ---
 
@@ -692,6 +692,10 @@ Scope is the account UUID, the trusted source namespace and its exact execution 
 ### Decision 23 — Permission lifecycle
 
 [Phase 6A.10](phase-6a-10-authorization-concurrency-remediation.md) serializes sharing through parent and membership row locks. Recheck current authority after waiting. Explicit sharing ends on privacy transitions, archive, cancellation and recipient membership removal. Fresh grants require current authorization. Historical owners and posted events remain intact.
+
+### Phase 6B implementation boundary
+
+Family additions use one stable instrument with successive Indian listing periods. The curated catalogue remains operator-managed. Account facts never promote into family references. [Shared application commands](../packages/api-client/src/equity.ts) serve the Next server and Expo client using their authenticated sessions. All transactions, including fully reinvested distributions, use existing ledger RPCs and claim enforcement. Family reference creation is explicit. No broker integration or market feed is enabled.
 
 ## Sources cited
 
