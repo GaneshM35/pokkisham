@@ -110,9 +110,13 @@ Approved 23 December 2026. [Contracts](phase-6b-contracts.md) and [implementatio
 
 ### 6B-I Zerodha Report Import and Reconciliation — DESIGN ONLY
 
-Only .0 readiness, .1 report research and .2 design are approved. Stop after .2. [Research register](phase-6b-i-report-format-register.md) and [implementation prerequisites](phase-6b-i-implementation-roadmap.md) document the outstanding schema and approval gates. All parser contracts remain blocked.
+The owner accepted .0 readiness, .1 public research and .2 architecture in principle. [Research register](phase-6b-i-report-format-register.md) and [implementation prerequisites](phase-6b-i-implementation-roadmap.md) document the outstanding schema and approval gates. All parser contracts remain blocked.
 
 Permanent [decision 21](phase-6b-i-zerodha-report-design.md) requires file-based ingestion without broker API access. Zerodha Console first. No implementation before scope and versioned parser contracts are reviewed and approved.
+
+### 6B-I.R — Broker-independent readiness remediation
+
+[Remediation report](phase-6b-i-readiness-remediation.md) and [scale evidence](phase-6b-i-scalability-assessment.md). Additive development migration 20261225050000. Android save handling, bounded revision-checked reads and list virtualization. [Decision 24](phase-6-investment-architecture-assessment.md) records outstanding approval gates. The [offline template guide](zerodha-report-download-and-sanitization-guide.md) covers owner-only preparation. Stop after remediation. No parser, report upload or Phase 6C approval.
 
 ### 6C–6G — NOT STARTED
 

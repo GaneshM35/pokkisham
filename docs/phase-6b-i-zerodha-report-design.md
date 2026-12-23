@@ -2,7 +2,7 @@
 
 Decision 21 is permanent. File-based ingestion is mandatory and must work without broker credentials, Kite or any broker API. Zerodha Console is the first adapter. The shared accounting engine stays broker-independent. Phase 6G adds adapters and broader investment imports.
 
-**Review gate.** Readiness, research and design through .2 are approved. Do not implement parsers or ingestion until the product owner has reviewed and approved both scope and versioned parser contracts. Phase 6B implements manual equity accounting and screens only. No parser, ingestion endpoint, fixture schema or file support is approved here.
+**Review gate.** Readiness, research and design through .2 are accepted in principle. [Decision 24](phase-6-investment-architecture-assessment.md) and [6B-I.R](phase-6b-i-readiness-remediation.md) preserve separate approval for original retention and aggregate charge allocation. File limits and staging lifetime remain provisional. Do not implement parsers or ingestion until the product owner has reviewed and approved both scope and versioned parser contracts. Phase 6B implements manual equity accounting and screens only. No parser, ingestion endpoint, fixture schema or file support is approved here.
 
 ## Evidence required before a parser is approved
 

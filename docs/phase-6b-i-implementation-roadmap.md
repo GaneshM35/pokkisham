@@ -2,7 +2,7 @@
 
 **BLOCKED BY MISSING REPORT SPECIFICATIONS**
 
-6B was accepted with conditions. Only .0 readiness, .1 public format research and .2 design were authorized. Stop here. All stages below are proposals for separate review. No approval for parsers, upload infrastructure, schema changes, imports or 6C.
+6B was accepted with conditions. The owner accepted .0 through .2 and separately authorized [6B-I.R readiness remediation](phase-6b-i-readiness-remediation.md). Stop after remediation. All stages below are proposals for separate review. No approval for parsers, upload infrastructure, import schema changes, imports or 6C.
 
 ## What is known
 
@@ -15,7 +15,7 @@
 1. Approve a narrow first scope and legitimate evidence source for each variant. Start with one verified Zerodha equity tradebook layout. Require verified delivery classification, fill namespace, account binding and independent proof of missing financial fields. If evidence supports only comparison, limit scope to that. No customer reports.
 2. Approve the protected binding and manual alias model, execution tuple and version migration rules. Review the separate constrained restoration edge, immutable lineage and transfer exclusions. Retain reservations forever. Establish whether broker bank receipts can be routed canonically. No allocation is approved.
 3. Approve worker isolation, resource ceilings, private storage, deletion service, retention and restore interactions. Preserve operational two-copy approval independently. If isolation or cleanup cannot be guaranteed, keep uploads disabled.
-4. Approve snapshot/version invalidation across writers, transaction bounds, confirmation receipt semantics and staged exclusion policy. Resolve Android first-submit failures and measure both clients before approving large workflows.
+4. Approve snapshot/version invalidation across writers, transaction bounds, confirmation receipt semantics and staged exclusion policy. Review Android first-submit results and profile large histories on both clients before approving large workflows.
 
 ## Suggested sequence after explicit authorization
 

@@ -45,3 +45,13 @@ External trades and demat credits above support investigation. Standalone corpor
 ## Evidence required to unblock each variant
 
 Obtain a legitimate blank template or broker-published fictional example and specification under the existing privacy gate. Record source, retrieval date, artifact digest, version markers, sheet/page structure, exact labels, types, required/optional sections, units, identifiers and their uniqueness scope, totals and absent data. Verify independent exports including boundary cases. Review any formula or encryption dependency. Only then reproduce the verified structure synthetically and pair it with expected normalized observations and negative variants. No report-shaped fixtures are claimed here. Worked examples use domain values only.
+
+## 6B-I.R • Acquisition and XML decision
+
+Start with the [owner's offline guide](zerodha-report-download-and-sanitization-guide.md). The first requests in order of priority are equity tradebook, dividend statement, contract note variants and dated holdings. No original files are needed in this workspace. Record each observed layout separately from the evidence required to approve its identifier semantics and financial interpretation.
+
+[Zerodha lists XML as a contract note report option](https://support.zerodha.com/category/console/reports/contract-note/articles/where-can-i-get-the-contract-notes-for-the-trades-i-ve-taken). The public guidance reviewed does not establish an XML namespace, schema, version, signature policy, element names, execution ID scope or field equivalence to PDF. Availability may vary. No XML schema or parser is approved.
+
+If available, a structured document could avoid PDF coordinate extraction. Before considering it, obtain an official blank specification or a reviewed, independently reconstructed synthetic hierarchy. Establish encoding, root and namespace versions, cardinality, attribute versus element values, empty fields, precision, date/time conventions, account binding, settlement grouping, per-fill versus aggregated charges, control totals and correction identifiers. Compare against independently established note semantics. A sanitized example cannot validate a signature. Never treat an unsigned reconstruction as broker-authenticated.
+
+Require a separately approved bounded streaming reader. Prohibit DTDs, entities, external resources, XInclude, transformations, remote schema retrieval and network access. Cap bytes, depth, nodes, attributes and text. Reject duplicate singleton elements, ambiguous namespaces, unexpected versions, embedded payloads and incomplete totals. Signed or encrypted variants need separate handling and review. Keep XML outside the upload allowlist.

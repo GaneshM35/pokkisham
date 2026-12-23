@@ -697,6 +697,12 @@ Scope is the account UUID, the trusted source namespace and its exact execution 
 
 Family additions use one stable instrument with successive Indian listing periods. The curated catalogue remains operator-managed. Account facts never promote into family references. [Shared application commands](../packages/api-client/src/equity.ts) serve the Next server and Expo client using their authenticated sessions. All transactions, including fully reinvested distributions, use existing ledger RPCs and claim enforcement. Family reference creation is explicit. No broker integration or market feed is enabled.
 
+### Decision 24 — Import readiness review
+
+The product owner accepted the broker-independent architecture in principle through 6B-I.2. Zerodha is the first adapter. Require explicit confirmation of a reviewed preview and one atomic ledger confirmation. Execution identities remain permanently reserved. Restoration must be explicitly authorized and audited. External AI and OCR remain disabled.
+
+File limits and staged retention are provisional. Original report retention and any aggregate charge allocation require separate owner approval. The earlier deletion proposal is not an approved policy. Structured contract note XML is a research option only. See the [format register](phase-6b-i-report-format-register.md) and [remediation report](phase-6b-i-readiness-remediation.md). No parser implementation or Phase 6C approval.
+
 ## Sources cited
 
 - Income Tax Department, [Sale of Shares](https://www.incometaxindia.gov.in/sale-of-shares)
