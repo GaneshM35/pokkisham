@@ -811,3 +811,70 @@ it('settles classified charges exactly once in WAC, FIFO and proceeds', async ()
     lots: [{ cost: { value: { amount: '505' } } }],
   });
 });
+it('replays exact actions, paid rights and net income with independent bonus lots', async () => {
+  const a = await create(),
+    instrumentId = await instrument();
+  await post(a, 'fund', deposit);
+  const base = { date: '2021-01-02', instrument: instrumentId };
+  await post(a, 'buy', { ...base, type: 'buy', quantity: '10', amount: '1000' });
+  const split = { ...base, type: 'split', numerator: '2', denominator: '1', reference: 'S' };
+  await post(a, 'split', split);
+  await expect(post(a, 'duplicate', { ...split, reference: 'S2' })).rejects.toThrow();
+  await expect(
+    post(a, 'fraction', { ...split, date: '2021-01-03', denominator: '3', reference: 'F' }),
+  ).rejects.toThrow();
+  await post(a, 'reverse', {
+    ...split,
+    date: '2021-01-03',
+    numerator: '1',
+    denominator: '2',
+    reference: 'R',
+  });
+  await post(a, 'bonus', {
+    ...split,
+    type: 'bonus',
+    date: '2021-01-04',
+    numerator: '1',
+    reference: 'B',
+  });
+  await post(a, 'rights', {
+    ...base,
+    type: 'rights',
+    date: '2021-01-05',
+    quantity: '2',
+    amount: '100',
+    reference: 'P',
+  });
+  const div = {
+    ...base,
+    type: 'dividend',
+    date: '2021-01-06',
+    amount: '120',
+    withholding: '10',
+    deductions: '2',
+    reference: 'D',
+  };
+  const dividend = await post(a, 'income', div);
+  await expect(post(a, 'again', div)).rejects.toThrow();
+  const snapshot = replayInvestmentLedger('INR', await ledger(a));
+  expect(snapshot).toMatchObject({
+    cash: { amount: '4008' },
+    income: { amount: '108' },
+    grossIncome: { amount: '120' },
+    holdings: [
+      {
+        quantity: '22',
+        remainingCost: { value: { amount: '1100' } },
+        lots: [
+          { quantity: '10' },
+          { quantity: '10', acquired: '2021-01-04', cost: { value: { amount: '0' } } },
+          { quantity: '2' },
+        ],
+      },
+    ],
+  });
+  await post(a, 'undo-dividend', { type: 'reversal' }, dividend);
+  expect(replayInvestmentLedger('INR', await ledger(a)).income.amount).toBe('0');
+  const audit = readFileSync(new URL('../hosted/ledger-integrity.sql', import.meta.url), 'utf8');
+  expect((await db.root.query(audit))[0]).toMatchObject({ failures: 0 });
+});

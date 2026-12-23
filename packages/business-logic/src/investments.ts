@@ -62,16 +62,44 @@ export function replayInvestmentLedger(
   }
   let cash = new D(0);
   const positions = new Map<string, Position>();
+  let income = new D(0),
+    grossIncome = new D(0),
+    charges = new D(0),
+    withheld = new D(0),
+    deductions = new D(0);
   let date = '';
   for (const e of events) {
     if (date > e.date) invalid();
     date = e.date;
     if (cancelled.has(e.id) || e.type === 'reversal') continue;
     const movement = e.lines.find((l) => l.kind === 'cash');
+    if (e.type === 'dividend') {
+      const gross = amount(e.lines.find((l) => l.kind === 'income'));
+      const tax = amount(e.lines.find((l) => l.kind === 'withholding'));
+      const other = amount(e.lines.find((l) => l.kind === 'cost_adjust'));
+      const net = amount(movement);
+      if (
+        e.lines.length !== 4 ||
+        gross.lte(0) ||
+        tax.lt(0) ||
+        other.lt(0) ||
+        net.lt(0) ||
+        !gross.minus(tax).minus(other).eq(net)
+      )
+        invalid();
+      cash = cash.plus(net);
+      income = income.plus(net);
+      grossIncome = grossIncome.plus(gross);
+      withheld = withheld.plus(tax);
+      deductions = deductions.plus(other);
+      continue;
+    }
+    for (const charge of e.charges) charges = charges.plus(dec(charge.amount));
     const cashOnly = e.type === 'deposit' || e.type === 'withdrawal';
-    const trade = e.type === 'buy' || e.type === 'sell';
-    const transfer = e.type === 'transfer_in' || e.type === 'transfer_out';
-    if (!cashOnly && !trade && !transfer && e.type !== 'opening_position') invalid();
+    const trade = e.type === 'rights' || e.type === 'buy' || e.type === 'sell';
+    const transfer = e.type === 'bonus' || e.type === 'transfer_in' || e.type === 'transfer_out';
+    if (!cashOnly && !trade && !transfer && e.type !== 'split' && e.type !== 'opening_position')
+      invalid();
     if (
       e.lines.filter((l) => l.kind === 'cash').length !== (cashOnly || trade ? 1 : 0) ||
       e.lines.filter((l) => l.kind === 'security').length !== (cashOnly ? 0 : 1) ||
@@ -99,6 +127,15 @@ export function replayInvestmentLedger(
     };
     const delta = dec(line.quantity ?? invalid());
     const after = p.quantity.plus(delta);
+    if (e.type === 'split') {
+      if (after.lte(0) || p.quantity.lte(0) || delta.isZero()) invalid();
+      for (const lot of p.lots) {
+        lot.units = lot.units.times(after).div(p.quantity);
+        if (!lot.units.isInteger()) invalid();
+      }
+      p.quantity = after;
+      continue;
+    }
     if (
       after.lt(0) ||
       delta.isZero() ||
@@ -117,14 +154,14 @@ export function replayInvestmentLedger(
     }
     if (delta.gt(0)) {
       const basis =
-        e.type === 'buy'
+        e.type === 'buy' || e.type === 'rights'
           ? amount(movement).negated()
           : line.amount === null || e.costStatus === 'partial'
             ? null
             : amount(line);
       if (basis?.lt(0)) invalid();
       p.cost = p.cost === null || basis === null ? null : p.cost.plus(basis);
-      if (e.type === 'transfer_in') {
+      if (e.type === 'transfer_in' || e.type === 'bonus') {
         for (const fragment of e.lines.filter((l) => l.kind === 'transfer_lot')) {
           const units = dec(fragment.quantity ?? invalid());
           p.lots.push({
@@ -168,6 +205,11 @@ export function replayInvestmentLedger(
   const missing: Result = { status: 'incomplete_price', value: null, reason: 'No usable price' };
   return {
     cash: money(cash, currency),
+    income: money(income, currency),
+    grossIncome: money(grossIncome, currency),
+    withheld: money(withheld, currency),
+    deductions: money(deductions, currency),
+    charges: money(charges, currency),
     holdings: Array.from(positions, ([holding, p]) => {
       const price = prices.get(holding);
       if (price && (price.currency !== currency || dec(price.amount).lt(0))) invalid();

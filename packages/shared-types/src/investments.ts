@@ -1,6 +1,10 @@
 import type { CurrencyCode, DecimalString, ISODate, UUID } from './primitives';
 
 export type InvestmentEventType =
+  | 'dividend'
+  | 'split'
+  | 'bonus'
+  | 'rights'
   | 'deposit'
   | 'withdrawal'
   | 'buy'
@@ -11,7 +15,7 @@ export type InvestmentEventType =
   | 'transfer_out';
 export interface InvestmentLine {
   id: UUID;
-  kind: 'cash' | 'security' | 'transfer_lot';
+  kind: 'income' | 'withholding' | 'cost_adjust' | 'cash' | 'security' | 'transfer_lot';
   holding: UUID | null;
   quantity: DecimalString | null;
   amount: DecimalString | null;
@@ -21,6 +25,11 @@ export interface InvestmentLine {
 export interface InvestmentEvent {
   id: UUID;
   type: InvestmentEventType;
+  reference?: string | null;
+  source?: string;
+  settlement?: string | null;
+  numerator?: string | null;
+  denominator?: string | null;
   date: ISODate;
   currency: CurrencyCode;
   reverses: UUID | null;
@@ -33,10 +42,25 @@ type TradeMetadata = { date: ISODate; settlement?: ISODate; notes?: string; refe
 type Units = { instrument: UUID; quantity: DecimalString; price?: DecimalString };
 export type InvestmentPosting =
   | { type: 'reversal' }
+  | (TradeMetadata & {
+      type: 'split' | 'bonus';
+      instrument: UUID;
+      reference: string;
+      numerator: string;
+      denominator: string;
+    })
+  | (TradeMetadata & {
+      type: 'dividend';
+      instrument: UUID;
+      reference: string;
+      amount: DecimalString;
+      withholding?: DecimalString;
+      deductions?: DecimalString;
+    })
   | (TradeMetadata & { type: 'deposit' | 'withdrawal'; amount: DecimalString })
   | (TradeMetadata &
       Units & {
-        type: 'buy' | 'sell';
+        type: 'buy' | 'sell' | 'rights';
         amount: DecimalString;
         fee?: DecimalString;
         delivery?: true;
