@@ -772,3 +772,42 @@ it('versions family NSE and BSE listings under one instrument with protected rea
     ),
   ).rejects.toThrow();
 });
+it('settles classified charges exactly once in WAC, FIFO and proceeds', async () => {
+  const a = await create(),
+    i = await instrument();
+  await post(a, 'fund', deposit);
+  const buy = {
+    type: 'buy',
+    date: '2021-01-02',
+    instrument: i,
+    quantity: '10',
+    amount: '1000',
+    delivery: true,
+    charges: { brokerage: '8', gst: '1.50', stt: '0.5' },
+    reference: 'BUY',
+  };
+  for (const patch of [
+    { fee: '1' },
+    { charges: { invented: '1' } },
+    { delivery: false },
+    { price: '0' },
+  ])
+    await expect(post(a, 'bad', { ...buy, ...patch })).rejects.toThrow();
+  const first = await post(a, 'buy', buy);
+  expect(await post(a, 'buy', buy)).toBe(first);
+  await post(a, 'sell', {
+    ...buy,
+    type: 'sell',
+    quantity: '5',
+    amount: '600',
+    reference: 'SELL',
+    charges: { sebi: '1', stamp: '1', exchange: '1', other: '2' },
+  });
+  const result = replayInvestmentLedger('INR', await ledger(a));
+  expect(result.cash.amount).toBe('4585');
+  expect(result.holdings[0]).toMatchObject({
+    remainingCost: { value: { amount: '505' } },
+    realized: { value: { amount: '90' } },
+    lots: [{ cost: { value: { amount: '505' } } }],
+  });
+});

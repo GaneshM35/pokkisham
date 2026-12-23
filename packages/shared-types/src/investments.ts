@@ -34,7 +34,19 @@ type Units = { instrument: UUID; quantity: DecimalString; price?: DecimalString 
 export type InvestmentPosting =
   | { type: 'reversal' }
   | (TradeMetadata & { type: 'deposit' | 'withdrawal'; amount: DecimalString })
-  | (TradeMetadata & Units & { type: 'buy' | 'sell'; amount: DecimalString; fee?: DecimalString })
+  | (TradeMetadata &
+      Units & {
+        type: 'buy' | 'sell';
+        amount: DecimalString;
+        fee?: DecimalString;
+        delivery?: true;
+        charges?: Partial<
+          Record<
+            'brokerage' | 'stt' | 'gst' | 'stamp' | 'exchange' | 'sebi' | 'other',
+            DecimalString
+          >
+        >;
+      })
   | (TradeMetadata &
       Units & { type: 'opening_position'; acquired?: ISODate; evidence?: string } & (
         | { costStatus?: 'unknown'; amount?: never }

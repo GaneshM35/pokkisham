@@ -78,7 +78,7 @@ checks as (
   union all
   select 'cash_mismatch' from steps where cash_balance<0 or currency<>account_currency
     or cash_count<>case when event_type in ('buy','sell','deposit','withdrawal') then 1 else 0 end
-    or fees<>coalesce((body->>'fee')::numeric,0)
+    or fees<>coalesce((body->>'fee')::numeric,(select sum(value::numeric) from jsonb_each_text(body->'charges')),0)
     or cash is distinct from case event_type
       when 'deposit' then (body->>'amount')::numeric when 'withdrawal' then -(body->>'amount')::numeric
       when 'buy' then -gross-fees when 'sell' then gross-fees end
