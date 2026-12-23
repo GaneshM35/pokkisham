@@ -4,6 +4,7 @@ import { Alert, AppState, Pressable, ScrollView, Text, TextInput, View } from 'r
 import {
   availableOperations,
   equityFields,
+  equityFailure,
   loadEquity,
   operations,
   submitEquity,
@@ -51,6 +52,7 @@ function Portfolio({ family }: { family: string }) {
       if (version === token.current) {
         show(result);
         say('');
+        return true;
       }
     } catch {
       if (version === token.current)
@@ -118,23 +120,26 @@ function Portfolio({ family }: { family: string }) {
     borderRadius: 8,
     padding: 12,
   };
+  const saving = useRef(false);
   async function save() {
-    if (!view || !operation || busy || !supabase) return;
+    if (!view || !operation || busy || saving.current || !supabase) return;
     const version = token.current;
+    saving.current = true;
     wait(true);
     try {
       await submitEquity(supabase, view, operation, values);
+      if (version !== token.current) return;
+      const refreshed = await reload();
+      if (token.current === version + 1)
+        Alert.alert('Saved', refreshed ? undefined : 'Refresh to see the committed change.');
+    } catch (error) {
       if (version === token.current) {
-        await reload();
-        Alert.alert('Saved');
+        const failure = equityFailure(error);
+        if (failure.uncertain) await reload();
+        Alert.alert(failure.uncertain ? 'Check save status' : 'Unable to save', failure.message);
       }
-    } catch {
-      if (version === token.current)
-        Alert.alert(
-          'Unable to save',
-          'Check permissions, dates, balances, required fields and references.',
-        );
     } finally {
+      saving.current = false;
       wait(false);
     }
   }

@@ -387,14 +387,29 @@ export function availableOperations(view: EquityView) {
     (op) => view.detail || ['account', 'listing', 'relist', 'quote'].includes(op),
   );
 }
+export class EquitySaveError extends Error {
+  constructor(
+    message: string,
+    readonly uncertain = false,
+  ) {
+    super(message);
+  }
+}
+export function equityFailure(error: unknown) {
+  if (error instanceof EquitySaveError) return error;
+  return new EquitySaveError(
+    'Save outcome unknown. Refresh and verify the account before submitting again.',
+    true,
+  );
+}
 export async function submitEquity(c: Client, view: EquityView, op: Operation, input: Inputs) {
-  if (!availableOperations(view).includes(op)) throw Error('Select an account');
+  if (!availableOperations(view).includes(op)) throw new EquitySaveError('Select an account');
   const v: Inputs = {};
   for (const field of equityFields(view, op)) {
     const value = field.key === 'reference' ? input[field.key] : input[field.key]?.trim();
     if (!value && field.optional) continue;
     if (!value || (field.options && !field.options.some((o) => o.id === value)))
-      throw Error('Check required fields');
+      throw new EquitySaveError('Check the required selection or value for ' + field.label + '.');
     v[field.key] = value;
   }
   const a = view.detail?.account.id ?? '',
@@ -404,7 +419,20 @@ export async function submitEquity(c: Client, view: EquityView, op: Operation, i
     return share ? [{ member: m.id, share }] : [];
   });
   const checked = async (result: PromiseLike<{ error: unknown }>) => {
-    if ((await result).error) throw Error('Operation refused');
+    const { error, status } = (await result) as { error: unknown; status?: number };
+    if (!error) return;
+    const code = (error as { code?: string }).code;
+    if (status === 401 || code === 'PGRST301')
+      throw new EquitySaveError('Session verification required. Sign in and verify again.');
+    if (code === '42501' || status === 403)
+      throw new EquitySaveError('Access denied. Refresh the account and check your permissions.');
+    if (code === '23505')
+      throw new EquitySaveError('Record already exists. Refresh and check history.');
+    if (status === 0 || !code || status === 502 || status === 503 || status === 504)
+      throw equityFailure(null);
+    throw new EquitySaveError(
+      'The database rejected this change. Check dates, amounts and account rules.',
+    );
   };
   if (
     !v.correct &&
@@ -412,9 +440,9 @@ export async function submitEquity(c: Client, view: EquityView, op: Operation, i
     op !== 'transfer' &&
     view.detail?.transactions.some((t) => !t.active && t.reference === v.reference)
   )
-    throw Error('Historical reference reserved');
+    throw new EquitySaveError('Historical reference reserved');
   if (v.reference && v.reference.length > (op === 'transfer' ? 111 : 114))
-    throw Error('Reference too long');
+    throw new EquitySaveError('Reference too long');
   const key = v.correct ? 'correct-' + v.correct : 'entry-' + v.reference;
   switch (op) {
     case 'account':
@@ -463,7 +491,7 @@ export async function submitEquity(c: Client, view: EquityView, op: Operation, i
         }),
       );
     case 'archive':
-      if (v.confirm !== 'ARCHIVE') throw Error('Confirmation required');
+      if (v.confirm !== 'ARCHIVE') throw new EquitySaveError('Confirmation required');
       return checked(c.rpc('manage_investment_account', { p_account: a, p_archive: true }));
     case 'manage':
       return checked(

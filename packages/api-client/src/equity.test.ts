@@ -84,3 +84,21 @@ describe('shared investment forms', () => {
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 });
+
+it('separates form, permission, session and unknown outcomes without resubmitting', async () => {
+  const rpc = vi.fn();
+  const client = { rpc } as unknown as PokkishamClient;
+  const manage = () => submitEquity(client, view, 'manage', { name: 'Demo', privacy: 'shared' });
+  await expect(submitEquity(client, view, 'manage', { name: 'Demo' })).rejects.toThrow('Privacy');
+  expect(rpc).not.toHaveBeenCalled();
+  for (const [status, code, message] of [
+    [403, '42501', 'Access denied'],
+    [401, 'PGRST301', 'Session'],
+    [0, '', 'unknown'],
+    [409, '23505', 'already exists'],
+  ] as const) {
+    rpc.mockResolvedValueOnce({ status, error: { code, message: 'sensitive' } });
+    await expect(manage()).rejects.toThrow(message);
+  }
+  expect(rpc).toHaveBeenCalledTimes(4);
+});
