@@ -70,11 +70,11 @@ describe('calendar month grid', () => {
 });
 
 describe('calendar navigation', () => {
-  it('unlocks Calendar without enabling investments or insurance', () => {
+  it('unlocks Calendar and Investments without enabling insurance', () => {
     const byId = Object.fromEntries(NAV_ITEMS.map((item) => [item.id, item.available]));
     expect(byId.calendar).toBe(true);
     expect(byId.documents).toBe(true);
-    expect(byId.investments).toBe(false);
+    expect(byId.investments).toBe(true);
     expect(byId.insurance).toBe(false);
     expect(byId.reports).toBe(false);
   });

@@ -11,6 +11,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@pokkisham/business-logic": "*",
     "@pokkisham/shared-types": "*",
     "@pokkisham/validation": "*",
     "@supabase/supabase-js": "^2.120.1"

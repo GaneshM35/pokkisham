@@ -64,7 +64,18 @@ export interface Database {
       institutions: ReadTable<
         InFamily & { name: string; kind: string; archived_at: string | null }
       >;
+      indian_listings: ReadTable<
+        InFamily & {
+          instrument_id: string;
+          isin: string;
+          nse: string | null;
+          bse: string | null;
+          valid_from: string;
+          valid_to: string | null;
+        }
+      >;
       instruments: ReadTable<{
+        family_id: string | null;
         name: string;
         asset_class: string;
         instrument_kind: string;
@@ -523,6 +534,19 @@ export interface Database {
     };
     Views: Record<never, never>;
     Functions: {
+      save_indian_listing: {
+        Args: {
+          p_family: string;
+          p_name: string;
+          p_kind: string;
+          p_isin: string;
+          p_from: string;
+          p_nse?: string;
+          p_bse?: string;
+          p_instrument?: string;
+        };
+        Returns: string;
+      };
       create_investment_account: {
         Args: {
           p_family_id: string;

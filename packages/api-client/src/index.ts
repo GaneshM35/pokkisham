@@ -23,3 +23,4 @@ export function createPokkishamClient(
 }
 
 export { readSupabaseConfig, type PublicSupabaseConfig } from '@pokkisham/validation';
+export * from './equity';

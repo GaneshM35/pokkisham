@@ -17,3 +17,7 @@ Family reference RPC and RLS cover dated identifiers, dual listings and cross-fa
 ## 6B.5
 
 51 focused checks passed. Reuse family quote and steward valuation RPCs. Select the newest authorized unit price on or before the requested date, then source priority. Ignore observations before the latest split or bonus. Missing prices remain null.
+
+## 6B.6
+
+Web server actions recheck the workspace, choices and authorized parent. Shared commands feed existing RPCs. 88 focused checks and lint passed. Turbopack could not bind a worker port on either attempt. The local Next webpack build succeeded with the dynamic investments route.

@@ -16,6 +16,7 @@ const nextConfig: NextConfig = {
     proxyClientMaxBodySize: '22mb',
   },
   transpilePackages: [
+    '@pokkisham/api-client',
     '@pokkisham/business-logic',
     '@pokkisham/demo-data',
     '@pokkisham/shared-types',
