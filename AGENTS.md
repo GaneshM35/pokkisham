@@ -28,7 +28,7 @@ Pokkisham is a private family wealth platform: investments, insurance, documents
 
 - Development project: `twtznzcaqaihjwlwyhqn` (Tokyo). Synthetic data only
 - Production is off-limits unless the user explicitly approves a specific operation
-- Always pass `--target development`. Never trust the CLI default or linked project
+- Use the deployment wrapper with its read-only backup preflight before preview and apply. Record both results. Always pass `--target development`. Never trust the CLI default or linked project
 - The CLI may label the development project “production”; that is not our environment
 - Never use real family financial data or documents
 
@@ -57,7 +57,7 @@ Inspect the repository, implement the next approved roadmap milestone, test it, 
 
 File-based investment imports are mandatory. Zerodha Console is the first broker adapter. No broker credentials, Kite or direct broker API dependency. Keep the accounting engine broker-neutral. Follow [decision 21 and the import review brief](docs/phase-6b-i-zerodha-report-design.md). Never guess layouts or manufacture missing values. Preserve source evidence, charge scope and private account boundaries. Require explicit confirmation before atomic posting and separate approval for allocations or external processing.
 
-Phase 6B must support future imports in its accounting and UI. Stop after 6B. Phase 6B-I follows 6B before 6C and requires explicit scope and parser-contract approval before implementation. Phase 6G expands broker and investment coverage. Use verified synthetic fixtures only. Keep all existing security and backup gates. Test, document and commit each completed subphase locally. No GitHub push or history rewrite without approval.
+Phase 6B was accepted with conditions. Only 6B-I.0 through .2 (readiness, public research and architecture) are approved. Stop after .2. No parser, production import engine or 6C without new approval. Phase 6B-I follows 6B before 6C and requires explicit scope and parser-contract approval before implementation. Phase 6G expands broker and investment coverage. Use verified synthetic fixtures only. Keep all existing security and backup gates. Test, document and commit each completed subphase locally. No GitHub push or history rewrite without approval.
 
 ## Permission lifecycle
 

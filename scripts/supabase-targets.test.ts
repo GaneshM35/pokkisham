@@ -1,6 +1,11 @@
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEVELOPMENT_PROJECT_REF as tokyo } from './backup/constants.mjs';
 import { describe, expect, it } from 'vitest';
 import {
   TargetError,
+  deploymentReadiness,
   assertDevelopmentDeploy,
   hostedTestTarget,
   parseTargets,
@@ -85,4 +90,32 @@ describe('refFromSupabaseUrl', () => {
     expect(refFromSupabaseUrl(`https://${DEV}.supabase.co.evil.test`)).toBeNull();
     expect(refFromSupabaseUrl('http://127.0.0.1:54321')).toBeNull();
   });
+});
+
+it('pins deployment and never infers two-copy approval from local evidence', async () => {
+  const primaryDir = mkdtempSync(join(tmpdir(), 'readiness-'));
+  try {
+    const check = (ref = tokyo, target = 'development', secondaryDir = '') =>
+      deploymentReadiness(target, { development: tokyo }, ref, { primaryDir, secondaryDir });
+    await expect(check(DEV)).rejects.toThrow(TargetError);
+    await expect(check(tokyo, 'production')).rejects.toThrow(TargetError);
+    await expect(check()).resolves.toContain('primary marker present false');
+    mkdirSync(join(primaryDir, 'development'));
+    const file = join(primaryDir, 'development', 'known-good.json');
+    writeFileSync(file, '{}');
+    await expect(check()).rejects.toThrow(TargetError);
+    writeFileSync(
+      file,
+      JSON.stringify({
+        backupId: '20260101T000000Z',
+        archiveSha256: 'a'.repeat(64),
+        verifiedAt: '2026-01-01T00:00:00Z',
+      }),
+    );
+    await expect(check(tokyo, 'development', 'secondary')).resolves.toMatch(
+      /configured true .*present true .*UNAPPROVED/,
+    );
+  } finally {
+    rmSync(primaryDir, { recursive: true, force: true });
+  }
 });

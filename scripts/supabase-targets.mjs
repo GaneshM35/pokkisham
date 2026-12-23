@@ -163,6 +163,43 @@ async function confirm(name, ref) {
     throw new TargetError('Confirmation did not match. Nothing applied.');
 }
 
+// Read local evidence only. Never start a backup, sweep files or infer operational approval.
+export async function deploymentReadiness(target, targets, ref, config) {
+  const { resolveBackupTarget } = await import('./backup/target.mjs');
+  const { loadBackupConfig } = await import('./backup/config.mjs');
+  const { BACKUP_ID } = await import('./backup/constants.mjs');
+  try {
+    if (resolveBackupTarget(target, targets) !== ref) throw new TargetError('Target mismatch');
+    const { primaryDir, secondaryDir } = config ?? loadBackupConfig();
+    if (!primaryDir || typeof secondaryDir !== 'string') throw new Error();
+    let marker;
+    try {
+      marker = JSON.parse(
+        readFileSync(path.join(primaryDir, 'development', 'known-good.json'), 'utf8'),
+      );
+      if (
+        !BACKUP_ID.test(marker.backupId) ||
+        !/^[a-f0-9]{64}$/.test(marker.archiveSha256) ||
+        !Number.isFinite(Date.parse(marker.verifiedAt))
+      )
+        throw new Error();
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    return (
+      'Backup preflight · secondary configured ' +
+      Boolean(secondaryDir.trim()) +
+      ' · primary marker present ' +
+      Boolean(marker) +
+      ' · operational two-copy recovery UNAPPROVED · synthetic development only'
+    );
+  } catch {
+    throw new TargetError(
+      'Deployment stopped. Check development targeting and local backup readiness metadata.',
+    );
+  }
+}
+
 async function main() {
   const { command, target, dryRun } = parseArgs(process.argv.slice(2));
   if (!['push', 'status', 'functions'].includes(command)) {
@@ -188,10 +225,12 @@ async function main() {
     return;
   }
 
+  console.warn(await deploymentReadiness(target, targets, ref));
   if (command === 'functions') {
     console.warn(`  Deploys: ${EDGE_FUNCTIONS.join(', ')}`);
     if (dryRun) return;
     await confirm(target, ref);
+    console.warn(await deploymentReadiness(target, loadTargets(), ref));
     supabase(['functions', 'deploy', ...EDGE_FUNCTIONS, `--remote=${ref}`, '--use-api', '--yes']);
     return;
   }
@@ -199,6 +238,7 @@ async function main() {
   supabase(['db', 'push', `--remote=${ref}`, '--dry-run']);
   if (dryRun) return;
   await confirm(target, ref);
+  console.warn(await deploymentReadiness(target, loadTargets(), ref));
   supabase(['db', 'push', `--remote=${ref}`, '--yes']);
 }
 

@@ -106,9 +106,11 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 
 ### 6B Indian equities and ETFs — COMPLETED WITH CONDITIONS
 
-Approved 23 December 2026. [Contracts](phase-6b-contracts.md) and [implementation report](phase-6b-implementation-report.md). Manual INR demat workflows on web and Android, development migrations through 20261225040000. Signed-in visual QA, operational recovery and iOS remain outstanding. Overview uses samples. Stop for owner review. No import implementation or 6C without explicit approval.
+Approved 23 December 2026. [Contracts](phase-6b-contracts.md) and [implementation report](phase-6b-implementation-report.md). Manual INR demat workflows on web and Android, development migrations through 20261225040000. Accepted with conditions. See [signed-in QA, deployment preflight and scale measurements](phase-6b-i-scalability-assessment.md). Operational recovery and iOS remain outstanding. Overview uses samples. No import implementation or 6C without explicit approval.
 
-### 6B-I Zerodha Report Import and Reconciliation — BLOCKED
+### 6B-I Zerodha Report Import and Reconciliation — DESIGN ONLY
+
+Only .0 readiness, .1 report research and .2 design are approved. Stop after .2.
 
 Permanent [decision 21](phase-6b-i-zerodha-report-design.md) requires file-based ingestion without broker API access. Zerodha Console first. No implementation before scope and versioned parser contracts are reviewed and approved.
 
