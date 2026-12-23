@@ -53,7 +53,9 @@ export function MoreScreen({ onOpen }: { onOpen: (id: AppModuleId | 'notificatio
             onPress={() => onOpen(m.id)}
             accessibilityRole="button"
             accessibilityLabel={
-              m.id === 'calendar' ? m.label : `${m.label}, coming in milestone ${m.milestone}`
+              m.id === 'calendar' || m.id === 'investments'
+                ? m.label
+                : `${m.label}, coming in milestone ${m.milestone}`
             }
             style={({ pressed }) => ({
               flexDirection: 'row',
@@ -69,7 +71,7 @@ export function MoreScreen({ onOpen }: { onOpen: (id: AppModuleId | 'notificatio
             <Ionicons name={MODULE_ICONS[m.id]} size={20} color={c.primary} />
             <Text style={{ flex: 1, color: c.text, fontSize: 15 }}>{m.label}</Text>
             <Text style={{ color: c.textSubtle, fontSize: 12 }}>
-              {m.id === 'calendar' ? 'Open' : `Milestone ${m.milestone}`}
+              {m.id === 'calendar' || m.id === 'investments' ? 'Open' : `Milestone ${m.milestone}`}
             </Text>
             <Ionicons name="chevron-forward" size={16} color={c.textSubtle} />
           </Pressable>

@@ -10,6 +10,7 @@ import {
 } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { APP_MODULES, type AppModuleId } from '@pokkisham/shared-types';
+import { InvestmentsScreen } from './screens/InvestmentsScreen';
 import { CalendarHomeScreen } from './screens/CalendarHomeScreen';
 import { DocumentCreateScreen } from './screens/DocumentCreateScreen';
 import { DocumentDetailScreen } from './screens/DocumentDetailScreen';
@@ -153,7 +154,13 @@ function MoreNavigator() {
           title: APP_MODULES.find((m) => m.id === route.params.id)?.label ?? '',
         })}
       >
-        {({ route }) => <ModuleScreen id={route.params.id} />}
+        {({ route }) =>
+          route.params.id === 'investments' ? (
+            <InvestmentsScreen />
+          ) : (
+            <ModuleScreen id={route.params.id} />
+          )
+        }
       </MoreStack.Screen>
     </MoreStack.Navigator>
   );
