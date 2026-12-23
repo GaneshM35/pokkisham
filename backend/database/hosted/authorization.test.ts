@@ -498,10 +498,25 @@ describe.skipIf(!enabled)(`hosted record authorization (run ${run})`, () => {
       deductions: '0',
       reinvestedUnits: '1',
     });
-    const reinvested = (await loadEquity(c, f, id)).detail!;
+    const currentView = await loadEquity(c, f, id);
+    const reinvested = currentView.detail!;
     expect(reinvested.holdings[0]?.quantity).toBe('21');
     expect(reinvested.metrics.Cash).toBe(after.metrics.Cash);
     expect(reinvested.metrics['Net income']).toContain('100');
+    await submitEquity(c, currentView, 'valuation', {
+      holding: reinvested.holdings[0]!.id,
+      date: '2021-05-01',
+      price: '62',
+      total: '1302',
+      source: 'manual_override',
+    });
+    for (const privacy of ['shared', 'private']) {
+      await submitEquity(c, view, 'manage', { name, privacy });
+      const fresh = (await loadEquity(c, f, id)).detail!;
+      expect(fresh.account.privacy).toBe(privacy);
+      expect(fresh.holdings[0]?.quote).toContain('manual_override');
+      expect(fresh.transactions).toHaveLength(reinvested.transactions.length);
+    }
     expect((await loadEquity(clients.admin as PokkishamClient, f, id)).detail).toBeNull();
     expect((await loadEquity(clients.outsider as PokkishamClient, f, id)).instruments).toEqual([]);
   });

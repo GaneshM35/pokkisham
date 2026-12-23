@@ -184,6 +184,22 @@ def post(r, ref):
         '{{"type":"deposit","amount":"10","date":"2021-01-01","reference":"{ref}"}}')"""
 
 
+# A page sees either the original immutable history or an invalidated cursor.
+paged = shared()
+a.run(share(paged))
+first = a.run(post(paged, 'page-first'))
+second = a.run(post(paged, 'page-second'))
+window = f"public.investment_page('{paged}',p_limit=>1)"
+assert reader.run(f"select {window}->>'next'") == first
+continuation = f"select public.investment_page('{paged}','{first}','{second}',1)->'events'->0->>'id'"
+a.run('begin; ' + post(paged, 'page-third'))
+assert reader.run(continuation) == second
+a.run('commit')
+reader.run(continuation, 'P0001')
+a.run(privacy(paged, 'private'))
+reader.run(continuation, '42501')
+print('snapshot, concurrent append and access revocation OK', flush=True)
+
 race(post(r, 'first'), privacy(r, 'private'), writer=reader)
 race(privacy(r, 'shared'), share(r))
 assert reader.run(f"select jsonb_array_length(public.investment_ledger('{r}'))") == '1'

@@ -41,3 +41,38 @@ Reload showed 35 units, ₹1,658 remaining cost, ₹113 realized, ₹4,495 cash,
 Android then created its own private demat account, created and selected a separate NSE equity and repeated the opening, funding, classified purchase and sale, both dividend modes, split, consolidation, bonus, rights, family quote and private override with the same economics. Corrected a ₹20 withdrawal to ₹30 and reversed it. Set beneficial ownership, switched to shared, granted view, revoked it, returned to private and changed legal ownership. First submissions of the valuation and both privacy changes produced generic save errors. Reconfirming each form succeeded. Cause undetermined. Verify first-submit reliability and provide safe retry diagnostics before relying on this flow for imports.
 
 Refresh confirmed private state, legal 20/80 and beneficial 40/60 in web-member/mobile-member order, 35 units, manual override, ₹1,658 cost, ₹2,170 value, ₹113 realized, ₹512 unrealized, ₹140 net income, ₹15 charges, ₹4,495 cash, six FIFO fragments, reinvestment, both withdrawal entries and two reversal records. No grant recipient denial test in this walkthrough. No claim of a new hosted regression suite run. Local `npm run check` passed 428 tests in 45 files.
+
+## 6B-I.R • Follow-up measurements
+
+The earlier read-path findings describe 7a79edb. Migration 20261225050000 now supplies a single statement snapshot and revision-checked keyset pages. The shared client reads all pages before replay. Android uses a FlatList for transactions, holding cards and individual FIFO lots. More than 30 replacement or transfer choices use a separate horizontal virtualized list. Chronological acquisitions skip redundant sorting. Consumption removes a fully used prefix in one splice. Backdated lot insertion still requires a stable sort. Many small sales against an extensive queue can still move a large array.
+
+### Local replay
+
+Same commands and units as above. Mixed synthetic events include historical FIFO accumulation, two-unit buys, one-unit partial sales, reversal and replacement pairs and transfer fragments in and out. Cash and ending units are checked independently. This exercises one side of transfers in shared replay. Database transfer pairing remains covered by the foundation tests.
+
+| Workload    | Events | JSON bytes | Parse ms | Replay ms | Heap delta MiB |
+| ----------- | -----: | ---------: | -------: | --------: | -------------: |
+| Alternating |   1000 |     346070 |     0.82 |      3.32 |           4.78 |
+| Alternating |  10000 |    3491570 |    12.49 |     34.92 |           5.25 |
+| Alternating |  50000 |   17591570 |    57.97 |    113.70 |          50.17 |
+| Mixed       |   1000 |     352056 |     0.81 |      2.56 |           4.68 |
+| Mixed       |  10000 |    3551466 |     9.62 |     26.27 |          46.83 |
+| Mixed       |  50000 |   17891066 |    50.80 |    153.75 |          77.53 |
+
+The alternating run was slower than the earlier measurement. No general speedup claim. Heap deltas fluctuate with garbage collection. They exclude native rendering and the total live application.
+
+### Local database
+
+Run `POKKISHAM_LEDGER_BENCH=1 node_modules/.bin/vitest run --disableConsoleIntercept backend/database/tests/investments.test.ts`. The in-memory test harness seeds deposit headers and cash legs only. Actual authorized investment_page RPC traversal includes harness transaction overhead, snapshot checks and decoded results. Each run verifies the number of unique events, page count and revision stability. The last two columns repeat the separate four-column SQL shape benchmark.
+
+| Events | RPC pages | Median ms per RPC | Largest page bytes | Shape full ms | Shape first 100 ms |
+| -----: | --------: | ----------------: | -----------------: | ------------: | -----------------: |
+|   1000 |         5 |              3.92 |              80108 |          1.69 |               0.27 |
+|  10000 |        50 |              3.68 |              80108 |         14.35 |               0.34 |
+|  50000 |       250 |              3.68 |              80108 |         69.71 |               0.52 |
+
+200-event pages bound transfer size but still require serial round trips. An account with 50,000 events requires 250 reads including the initial snapshot. No hosted load test. Trade payloads with many legs can be substantially larger. Snapshot metadata is capped after aggregation, so unusually large catalogues can still incur database work before rejection. Consider compact verified checkpoints, per-holding price selection and indexed server search in a future reviewed change.
+
+### Emulator
+
+Android API 36.1 debug build with embedded Hermes, reduced display density, small synthetic account. After resetting app graphics counters, the second valuation and privacy sequence produced 635 frames, including 107 janky frames (16.85%). Median 16 ms, p90 32 ms, p95 38 ms, p99 48 ms. This includes forms and alerts. It does not measure 50,000-row scrolling, release mode or physical hardware. Large-list device profiling remains open.

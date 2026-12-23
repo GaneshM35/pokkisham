@@ -58,6 +58,47 @@ type Shares = InAccount & {
   effective_to: string | null;
 };
 
+type LedgerPage = { revision: string | null; next: string | null; events: InvestmentEvent[] };
+type EquitySnapshot = {
+  ledger: LedgerPage | null;
+  people: Pick<Database['public']['Tables']['family_members']['Row'], 'id' | 'display_name'>[];
+  listings: Pick<
+    Database['public']['Tables']['indian_listings']['Row'],
+    'id' | 'family_id' | 'instrument_id' | 'isin' | 'nse' | 'bse' | 'valid_from' | 'valid_to'
+  >[];
+  names: Pick<
+    Database['public']['Tables']['instruments']['Row'],
+    'id' | 'name' | 'instrument_kind'
+  >[];
+  positions: Pick<
+    Database['public']['Tables']['investment_holdings']['Row'],
+    'id' | 'instrument_id'
+  >[];
+  quotes: Pick<
+    Database['public']['Tables']['market_prices']['Row'],
+    'instrument_id' | 'price_date' | 'price_text'
+  >[];
+  valuations: Pick<
+    Database['public']['Tables']['account_valuations']['Row'],
+    'holding_id' | 'valued_on' | 'price_text' | 'source' | 'recorded_at'
+  >[];
+  owners: Pick<
+    Database['public']['Tables']['investment_account_owners']['Row'],
+    'member_id' | 'share_text'
+  >[];
+  benefits: Pick<
+    Database['public']['Tables']['investment_holding_owners']['Row'],
+    'holding_id' | 'member_id' | 'share_text'
+  >[];
+  grants: Pick<
+    Database['public']['Tables']['record_access_grants']['Row'],
+    'id' | 'grantee_member_id' | 'access_level'
+  >[];
+  accounts: Pick<
+    Database['public']['Tables']['investment_accounts']['Row'],
+    'id' | 'name' | 'privacy' | 'opened_on' | 'managed_by_member_id'
+  >[];
+};
 export interface Database {
   public: {
     Tables: {
@@ -595,6 +636,11 @@ export interface Database {
         };
         Returns: string;
       };
+      investment_page: {
+        Args: { p_account: string; p_after?: string; p_revision?: string; p_limit?: number };
+        Returns: LedgerPage;
+      };
+      equity_snapshot: { Args: { p_family: string; p_account?: string }; Returns: EquitySnapshot };
       investment_ledger: {
         Args: { p_account: string };
         Returns: InvestmentEvent[];

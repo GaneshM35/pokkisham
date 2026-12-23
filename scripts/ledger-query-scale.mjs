@@ -18,7 +18,7 @@ try {
         if (result.rows[0].payload.length !== (limit === 'all' ? n : 100))
           throw Error('row count mismatch');
       }
-      console.log(n, limit, times.sort((a, b) => a - b)[1].toFixed(2), 'ms');
+      console.warn(n, limit, times.sort((a, b) => a - b)[1].toFixed(2), 'ms');
     }
   }
 } finally {

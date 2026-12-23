@@ -25,18 +25,20 @@ function amount(line: InvestmentLine | undefined) {
   return dec(line?.amount ?? invalid());
 }
 function consume(lots: Lot[], quantity: Dec) {
+  let consumed = 0;
   let remaining = quantity;
   while (remaining.gt(0)) {
-    const lot = lots[0] ?? invalid();
+    const lot = lots[consumed] ?? invalid();
     const used = D.min(remaining, lot.units);
     const left = lot.units.minus(used);
-    if (left.isZero()) lots.shift();
+    if (left.isZero()) consumed++;
     else {
       lot.cost = lot.cost?.times(left).div(lot.units) ?? null;
       lot.units = left;
     }
     remaining = remaining.minus(used);
   }
+  if (consumed) lots.splice(0, consumed);
 }
 
 /** Consume a single account's ordered, complete investment_ledger response.
@@ -176,6 +178,7 @@ export function replayInvestmentLedger(
             : amount(line);
       if (basis?.lt(0)) invalid();
       p.cost = p.cost === null || basis === null ? null : p.cost.plus(basis);
+      const start = p.lots.length;
       if (e.type === 'transfer_in' || e.type === 'bonus') {
         for (const fragment of e.lines.filter((l) => l.kind === 'transfer_lot')) {
           const units = dec(fragment.quantity ?? invalid());
@@ -187,7 +190,13 @@ export function replayInvestmentLedger(
           });
         }
       } else p.lots.push({ id: line.id, acquired: line.acquired, units: delta, cost: basis });
-      p.lots.sort((a, b) => (a.acquired ?? '').localeCompare(b.acquired ?? ''));
+      // Most acquisitions arrive in FIFO order. Preserve insertion order on ties.
+      for (let i = Math.max(start, 1); i < p.lots.length; i++) {
+        if ((p.lots[i - 1]?.acquired ?? '').localeCompare(p.lots[i]?.acquired ?? '') > 0) {
+          p.lots.sort((a, b) => (a.acquired ?? '').localeCompare(b.acquired ?? ''));
+          break;
+        }
+      }
     } else {
       const sold = delta.negated();
       const removed = after.isZero()

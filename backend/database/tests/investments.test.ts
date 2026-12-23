@@ -1016,3 +1016,95 @@ it('posts a fully reinvested distribution as one reversible acquisition without 
     holdings: [{ quantity: '10' }],
   });
 });
+
+it('pages a single authorized revision across same-day ties and detects backfills', async () => {
+  const id = await create();
+  const ids = [];
+  for (let i = 0; i < 5; i++) ids.push(await post(id, 'page-' + i, deposit));
+  type Page = { events: InvestmentEvent[]; next: string | null; revision: string };
+  const page = (
+    after: string | null = null,
+    revision: string | null = null,
+    user = owner,
+    limit = 2,
+    aal: 'aal1' | 'aal2' = 'aal2',
+  ) =>
+    db.as(
+      user,
+      (s) =>
+        s.rpcValue<Page>('investment_page', {
+          p_account: id,
+          p_after: after,
+          p_revision: revision,
+          p_limit: limit,
+        }),
+      { aal },
+    );
+  const snapshot = (user = owner) =>
+    db.as(user, (s) =>
+      s.rpcValue<{ ledger: Page | null }>('equity_snapshot', { p_family: family, p_account: id }),
+    );
+  expect((await snapshot(admin)).ledger).toBeNull();
+  expect((await snapshot()).ledger?.events).toEqual(await ledger(id));
+  const first = await page();
+  const second = await page(first.next, first.revision);
+  const last = await page(second.next, second.revision);
+  expect(last.next).toBeNull();
+  expect([...first.events, ...second.events, ...last.events].map((e) => e.id)).toEqual(ids);
+  await expect(page(null, null, admin)).rejects.toThrow();
+  await expect(page(null, null, owner, 2, 'aal1')).rejects.toThrow();
+  await expect(page(null, null, owner, 251)).rejects.toThrow();
+  await expect(page(crypto.randomUUID(), first.revision)).rejects.toThrow();
+  await post(id, 'backdated', { ...deposit, date: '2020-02-01' });
+  await expect(page(first.next, first.revision)).rejects.toThrow(/Ledger changed/);
+  expect((await page()).events[0]?.date).toBe('2020-02-01');
+});
+
+// Larger runs are explicitly opt-in. Only the in-memory harness seeds these rows.
+it('walks bounded real RPC pages without missing or duplicating an event', async () => {
+  const id = await create();
+  const scales = process.env.POKKISHAM_LEDGER_BENCH === '1' ? [1000, 10000, 50000] : [401];
+  let previous = 0;
+  for (const size of scales) {
+    await db.root.query(
+      `with inserted as (
+ insert into public.investment_events(family_id,account_id,event_type,trade_date,currency,idempotency_key,request,created_by_user_id)
+ select $1,$2,'deposit',date '2020-01-01'+(i/50),'INR','scale-'||i,'{}',$3 from generate_series($4::int,$5::int) i
+ returning family_id,account_id,id)
+ insert into public.investment_event_lines(family_id,account_id,event_id,line_no,line_kind,amount,currency)
+ select family_id,account_id,id,1,'cash',1,'INR' from inserted`,
+      [family, id, owner.id, previous + 1, size],
+    );
+    previous = size;
+    const ids = new Set<string>(),
+      times: number[] = [];
+    let next: string | null = null,
+      revision: string | null = null,
+      maxBytes = 0;
+    do {
+      const start = performance.now();
+      const page: { events: InvestmentEvent[]; next: string | null; revision: string } =
+        await db.as(owner, (s) =>
+          s.rpcValue('investment_page', { p_account: id, p_after: next, p_revision: revision }),
+        );
+      times.push(performance.now() - start);
+      maxBytes = Math.max(maxBytes, Buffer.byteLength(JSON.stringify(page)));
+      expect(page.events.length).toBeLessThanOrEqual(200);
+      if (revision) expect(page.revision).toBe(revision);
+      revision = page.revision;
+      next = page.next;
+      for (const e of page.events) ids.add(e.id);
+      if (times.length > Math.ceil(size / 200)) throw Error('cursor failed to advance');
+    } while (next);
+    expect(ids.size).toBe(size);
+    expect(times).toHaveLength(Math.ceil(size / 200));
+    if (scales.length > 1)
+      console.warn(
+        'events, pages, median ms, max bytes',
+        size,
+        times.length,
+        times.sort((a, b) => a - b)[Math.floor(times.length / 2)]?.toFixed(2),
+        maxBytes,
+      );
+  }
+}, 180000);

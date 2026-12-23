@@ -1,5 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
-import { availableOperations, equityFields, submitEquity, type EquityView } from './equity';
+import {
+  loadEquity,
+  availableOperations,
+  equityFields,
+  submitEquity,
+  type EquityView,
+} from './equity';
 import type { PokkishamClient } from './index';
 const view: EquityView = {
   family: 'f',
@@ -101,4 +107,44 @@ it('separates form, permission, session and unknown outcomes without resubmittin
     await expect(manage()).rejects.toThrow(message);
   }
   expect(rpc).toHaveBeenCalledTimes(4);
+});
+
+it('finishes every revision page before replay and discards partial or stale results', async () => {
+  const event = (id: string) => ({
+    id,
+    type: 'deposit',
+    date: '2020-01-01',
+    currency: 'INR',
+    reverses: null,
+    replaces: null,
+    charges: [],
+    lines: [{ kind: 'cash', amount: '5' }],
+  });
+  const first = {
+    accounts: [view.detail!.account],
+    people: [],
+    listings: [],
+    names: [],
+    positions: [],
+    quotes: [],
+    valuations: [],
+    owners: [],
+    benefits: [],
+    grants: [],
+    ledger: { revision: 'last', events: [event('first')], next: 'first' },
+  };
+  const run = (page: unknown) => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: first, error: null })
+      .mockResolvedValueOnce(page);
+    return loadEquity({ rpc } as unknown as PokkishamClient, 'f', 'a');
+  };
+  const second = { events: [event('last')], next: null, revision: 'last' };
+  const result = await run({ data: second });
+  expect(result.detail?.metrics.Cash).toContain('10');
+  expect(result.detail?.transactions.map((t) => t.id)).toEqual(['last', 'first']);
+  await expect(run({ error: { code: '42501' } })).rejects.toThrow();
+  await expect(run({ data: { ...second, revision: 'changed' } })).rejects.toThrow();
+  await expect(run({ data: { ...second, next: 'first' } })).rejects.toThrow();
 });

@@ -16,30 +16,23 @@ function data<T>(response: { error: unknown; data: T | null }): T {
 }
 const money = (m: Money | null) => (m ? formatMoney(m) : 'Incomplete');
 export async function loadEquity(c: Client, family: string, requested = '') {
-  const [accounts, people, listings, names] = await Promise.all([
-    c
-      .from('investment_accounts')
-      .select('id,name,privacy,opened_on,managed_by_member_id')
-      .eq('family_id', family)
-      .eq('account_currency', 'INR')
-      .eq('account_kind', 'demat')
-      .is('archived_at', null)
-      .order('name'),
-    c.from('family_members').select('id,display_name').eq('family_id', family),
-    c
-      .from('indian_listings')
-      .select('*')
-      .eq('family_id', family)
-      .order('valid_from', { ascending: false }),
-    c.from('instruments').select('id,name,instrument_kind').eq('family_id', family),
-  ]);
-  const list = data(accounts),
-    members = data(people),
-    history = data(listings);
+  const {
+    accounts: list,
+    people: members,
+    listings: history,
+    names,
+    ledger,
+    positions,
+    quotes,
+    valuations: values,
+    owners,
+    benefits,
+    grants,
+  } = data(await c.rpc('equity_snapshot', { p_family: family, p_account: requested || undefined }));
   const instruments = history
     .filter((x) => !x.valid_to)
     .map((x) => {
-      const instrument = data(names).find((n) => n.id === x.instrument_id);
+      const instrument = names.find((n) => n.id === x.instrument_id);
       return {
         id: x.instrument_id,
         label: [instrument?.name, x.isin, x.nse && 'NSE ' + x.nse, x.bse && 'BSE ' + x.bse]
@@ -52,42 +45,30 @@ export async function loadEquity(c: Client, family: string, requested = '') {
   const common = { family, accounts: list, members, instruments, history };
   if (!account) return { ...common, detail: null };
   const id = account.id;
-  const [ledger, positions, quotes, values, owners, benefits, grants] = await Promise.all([
-    c.rpc('investment_ledger', { p_account: id }),
-    c.from('investment_holdings').select('id,instrument_id').eq('account_id', id),
-    c
-      .from('market_prices')
-      .select('instrument_id,price_date,price_text')
-      .eq('family_id', family)
-      .eq('currency', 'INR')
-      .order('price_date', { ascending: false }),
-    c
-      .from('account_valuations')
-      .select('holding_id,valued_on,price_text,source,recorded_at')
-      .eq('account_id', id)
-      .order('valued_on', { ascending: false }),
-    c
-      .from('investment_account_owners')
-      .select('member_id,share_text')
-      .eq('account_id', id)
-      .is('effective_to', null),
-    c
-      .from('investment_holding_owners')
-      .select('holding_id,member_id,share_text')
-      .eq('account_id', id)
-      .is('effective_to', null),
-    c
-      .from('record_access_grants')
-      .select('id,grantee_member_id,access_level')
-      .eq('record_type', 'investment')
-      .eq('record_id', id)
-      .is('revoked_at', null),
-  ]);
-  const events = data(ledger),
-    cancelled = new Set(events.map((e) => e.reverses));
+  if (!ledger) throw Error('Missing investment snapshot');
+  const events = [...ledger.events];
+  const seen = new Set<string>();
+  let cursor = ledger.next;
+  while (cursor) {
+    if (!ledger.revision || seen.has(cursor) || events.at(-1)?.id !== cursor)
+      throw Error('Invalid ledger cursor');
+    seen.add(cursor);
+    const page = data(
+      await c.rpc('investment_page', {
+        p_account: id,
+        p_after: cursor,
+        p_revision: ledger.revision,
+      }),
+    );
+    if (page.revision !== ledger.revision || !page.events.length)
+      throw Error('Investment history changed. Refresh.');
+    events.push(...page.events);
+    cursor = page.next;
+  }
+  const cancelled = new Set(events.map((e) => e.reverses));
   const label = (h: string) =>
-    instruments.find((x) => x.id === data(positions).find((p) => p.id === h)?.instrument_id)
-      ?.label ?? 'Curated instrument ' + h.slice(0, 8);
+    instruments.find((x) => x.id === positions.find((p) => p.id === h)?.instrument_id)?.label ??
+    'Curated instrument ' + h.slice(0, 8);
   const person = (m: string) => members.find((x) => x.id === m)?.display_name ?? 'Member';
   const shares = (rows: { member_id: string; share_text: string }[], value?: Money | null) => {
     const weights = rows.map((row) => ({ memberId: row.member_id, sharePercent: row.share_text }));
@@ -105,11 +86,16 @@ export async function loadEquity(c: Client, family: string, requested = '') {
   const prices = new Map<string, Money>(),
     asOf = todayIn();
   const selected = new Map<string, string>();
-  for (const h of data(positions)) {
-    const candidates: EquityQuote[] = data(quotes)
+  const lastAction = new Map<string, string>();
+  for (const event of events) {
+    if (cancelled.has(event.id) || !['split', 'bonus'].includes(event.type)) continue;
+    for (const leg of event.lines) if (leg.holding) lastAction.set(leg.holding, event.date);
+  }
+  for (const h of positions) {
+    const candidates: EquityQuote[] = quotes
       .filter((q) => q.instrument_id === h.instrument_id)
       .map((q) => ({ price: q.price_text, date: q.price_date, source: 'manual' }));
-    for (const v of data(values))
+    for (const v of values)
       if (v.holding_id === h.id && v.price_text !== null)
         candidates.push({
           price: v.price_text,
@@ -117,15 +103,7 @@ export async function loadEquity(c: Client, family: string, requested = '') {
           source: v.source === 'statement' ? 'statement' : 'manual_override',
           recorded: v.recorded_at,
         });
-    const action = events
-      .filter(
-        (e) =>
-          !cancelled.has(e.id) &&
-          ['split', 'bonus'].includes(e.type) &&
-          e.lines.some((l) => l.holding === h.id),
-      )
-      .at(-1);
-    const quote = selectEquityQuote(candidates, asOf, action?.date);
+    const quote = selectEquityQuote(candidates, asOf, lastAction.get(h.id));
     if (quote) {
       prices.set(h.id, quote.value);
       selected.set(
@@ -154,7 +132,7 @@ export async function loadEquity(c: Client, family: string, requested = '') {
     quantity: h.quantity,
     quote: selected.get(h.holding) ?? 'Missing price',
     owners: shares(
-      data(benefits).filter((x) => x.holding_id === h.holding),
+      benefits.filter((x) => x.holding_id === h.holding),
       h.currentValue.value,
     ),
     values: {
@@ -211,9 +189,9 @@ export async function loadEquity(c: Client, family: string, requested = '') {
       metrics,
       holdings,
       transactions,
-      owners: shares(data(owners)),
+      owners: shares(owners),
       manager: person(account.managed_by_member_id),
-      grants: data(grants).map((g) => ({
+      grants: grants.map((g) => ({
         id: g.id,
         label: person(g.grantee_member_id) + ' · ' + g.access_level,
       })),
@@ -264,7 +242,7 @@ export function equityFields(view: EquityView, op: Operation) {
     for (const p of people)
       add('share_' + p.id, p.label + ' · share % (total 100)', undefined, true);
   };
-  const active =
+  const active = () =>
     d?.transactions
       .filter((e) => e.active && !e.type.startsWith('transfer'))
       .map((x) => ({ id: x.id, label: x.title })) ?? [];
@@ -343,12 +321,12 @@ export function equityFields(view: EquityView, op: Operation) {
         );
       break;
     case 'reversal':
-      add('correct', 'Active event', active);
+      add('correct', 'Active event', active());
       break;
     default:
       date();
       add('reference', 'Execution reference (unique per account, up to 114 characters)');
-      add('correct', 'Replace an active event (optional)', active, true);
+      add('correct', 'Replace an active event (optional)', active(), true);
       if (op !== 'deposit' && op !== 'withdrawal') security();
       if (op === 'split' || op === 'bonus') {
         add('numerator', op === 'bonus' ? 'Additional units' : 'New units');
