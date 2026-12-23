@@ -110,7 +110,7 @@ Approved 23 December 2026. [Contracts](phase-6b-contracts.md) and [implementatio
 
 ### 6B-I Zerodha Report Import and Reconciliation — DESIGN ONLY
 
-Only .0 readiness, .1 report research and .2 design are approved. Stop after .2.
+Only .0 readiness, .1 report research and .2 design are approved. Stop after .2. [Research register](phase-6b-i-report-format-register.md) and [implementation prerequisites](phase-6b-i-implementation-roadmap.md) document the outstanding schema and approval gates. All parser contracts remain blocked.
 
 Permanent [decision 21](phase-6b-i-zerodha-report-design.md) requires file-based ingestion without broker API access. Zerodha Console first. No implementation before scope and versioned parser contracts are reviewed and approved.
 
