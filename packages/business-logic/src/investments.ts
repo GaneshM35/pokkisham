@@ -236,3 +236,25 @@ export function replayInvestmentLedger(
     }),
   };
 }
+
+export interface EquityQuote {
+  date: string;
+  source: 'manual_override' | 'statement' | 'manual';
+  price: string;
+  recorded?: string;
+}
+/** Call with a single holding's authorized INR observations. Never use a
+ * pre-action price for a post-action quantity or project a future price back. */
+export function selectEquityQuote(quotes: readonly EquityQuote[], asOf: string, lastAction = '') {
+  const rank = { manual_override: 0, statement: 1, manual: 2 };
+  const selected = quotes
+    .filter((q) => q.date <= asOf && q.date >= lastAction && !dec(q.price).isNegative())
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        rank[a.source] - rank[b.source] ||
+        (b.recorded ?? '').localeCompare(a.recorded ?? ''),
+    )[0];
+  if (!selected) return null;
+  return { ...selected, stale: selected.date < asOf, value: money(selected.price, 'INR') };
+}

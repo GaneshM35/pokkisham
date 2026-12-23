@@ -89,3 +89,16 @@ it('clears unknown remaining basis after full disposal but preserves unknown rea
     realized: { status: 'incomplete_cost', value: null },
   });
 });
+
+import { selectEquityQuote } from './investments';
+it('prioritizes authorized dated prices, separates missing, stale and zero after splits', () => {
+  const rows = [
+    { date: '2023-01-01', price: '12', source: 'manual_override' },
+    { date: '2023-01-01', price: '15', source: 'statement' },
+    { date: '2023-01-02', price: '0', source: 'manual' },
+  ] as const;
+  expect(selectEquityQuote(rows, '2022-12-31')).toBeNull();
+  expect(selectEquityQuote(rows, '2023-01-01')).toMatchObject({ price: '12', stale: false });
+  expect(selectEquityQuote(rows, '2023-01-04')).toMatchObject({ price: '0', stale: true });
+  expect(selectEquityQuote(rows, '2023-01-04', '2023-01-03')).toBeNull();
+});

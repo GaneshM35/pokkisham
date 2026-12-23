@@ -13,3 +13,7 @@ Family reference RPC and RLS cover dated identifiers, dual listings and cross-fa
 ## 6B.4
 
 50 focused tests and workspace types passed. Rights, income and ratios require execution references. Exact whole-lot splits and bonus child lines preserve performance basis. Undo subsequent actions or transfers before editing dependent history. Reinvestment uses net cash then a separately referenced purchase. No fractional or complex actions.
+
+## 6B.5
+
+51 focused checks passed. Reuse family quote and steward valuation RPCs. Select the newest authorized unit price on or before the requested date, then source priority. Ignore observations before the latest split or bonus. Missing prices remain null.
