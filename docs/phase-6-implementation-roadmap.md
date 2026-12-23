@@ -53,7 +53,7 @@ Common rules for every later phase:
 
 ## Phase 6B — Indian equities
 
-- **Status:** BLOCKED pending explicit approval after [6A.9 review](phase-6a-9-ledger-integrity-remediation.md). Preserve [decision 21](phase-6b-i-zerodha-report-design.md) in transactions, identity, evidence and both UIs. Stop after 6B.
+- **Status:** BLOCKED pending explicit approval after [6A.10 review](phase-6a-10-authorization-concurrency-remediation.md). Preserve [decision 21](phase-6b-i-zerodha-report-design.md) in transactions, identity, evidence and both UIs. Stop after 6B.
 - **Objectives:** NSE/BSE stocks and ETFs, corporate actions, family manual prices, dividends and income
 - **Dependencies:** 6A
 - **Database:** Corporate-action definitions; income and withholding lines already supported by 6A line kinds

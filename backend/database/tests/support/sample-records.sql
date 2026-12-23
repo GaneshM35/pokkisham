@@ -160,3 +160,20 @@ begin
   end if;
 end;
 $$;
+
+-- Extend the parent lock registry for this test-only record, just as for
+-- record_access_state above. Never deploy the sample type.
+alter function private.lock_permission_record(text,uuid,uuid) rename to lock_real_record;
+create function private.lock_permission_record(k text,r uuid,recipient uuid default null)
+returns void language plpgsql security definer set search_path='' as $$
+declare f uuid;
+begin
+  if k='sample_record' then
+    select family_id into f from public.sample_records where id=r for update;
+    perform private.lock_permission_members(f,recipient);
+  else
+    perform private.lock_real_record(k,r,recipient);
+  end if;
+end;
+$$;
+revoke execute on function private.lock_permission_record from public,anon,authenticated,service_role;

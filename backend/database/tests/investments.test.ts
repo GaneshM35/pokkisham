@@ -704,3 +704,38 @@ it('reconciles the populated synthetic ledger with the pre/post deployment read-
   const [audit] = await db.root.query(sql);
   expect(audit).toMatchObject({ failures: 0, issues: {} });
 });
+
+it('requires a fresh grant after a private interval and preserves the previous audit', async () => {
+  const id = await create();
+  const privacy = (p_privacy: string) =>
+    db.as(owner, (s) => s.rpc('manage_investment_account', { p_account: id, p_privacy }));
+  const grant = () =>
+    db.as(owner, (s) =>
+      s.rpcValue<string>('grant_record_access', {
+        p_record_type: 'investment',
+        p_record_id: id,
+        p_grantee_member_id: manager,
+      }),
+    );
+  await privacy('shared');
+  const first = await grant();
+  expect(await read(admin, id)).toHaveLength(1);
+  await privacy('private');
+  await expect(grant()).rejects.toThrow();
+  await privacy('shared');
+  expect(await read(admin, id)).toEqual([]);
+  expect(await grant()).not.toBe(first);
+  expect(await read(admin, id)).toHaveLength(1);
+  expect(
+    await db.root.query(
+      'select id from public.record_access_grants where id=$1 and revoked_at is not null',
+      [first],
+    ),
+  ).toHaveLength(1);
+  expect(
+    await db.root.query(
+      "select id from public.audit_logs where target_id=$1 and action='record_access.granted'",
+      [id],
+    ),
+  ).toHaveLength(2);
+});

@@ -6,7 +6,7 @@ const [flag, target, mode, ...extra] = process.argv.slice(2);
 if (
   flag !== '--target' ||
   target !== 'development' ||
-  (mode !== undefined && mode !== '--claims') ||
+  (mode !== undefined && mode !== '--claims' && mode !== '--permissions') ||
   extra.length
 )
   throw new Error('Expected --target development');
@@ -15,9 +15,11 @@ if (ref !== 'twtznzcaqaihjwlwyhqn') throw new Error('Unexpected development targ
 process.env.HOSTED_PROJECT_REF = ref;
 const sql = readFileSync(
   new URL(
-    mode === '--claims'
-      ? '../backend/database/hosted/execution-claims.sql'
-      : '../backend/database/hosted/ledger-integrity.sql',
+    mode === '--permissions'
+      ? '../backend/database/hosted/permission-lifecycle.sql'
+      : mode === '--claims'
+        ? '../backend/database/hosted/execution-claims.sql'
+        : '../backend/database/hosted/ledger-integrity.sql',
     import.meta.url,
   ),
   'utf8',

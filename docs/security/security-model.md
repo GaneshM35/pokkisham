@@ -249,3 +249,7 @@ Until all of these are done, treat this application as a prototype.
 ## Existing exceptions
 
 Only self-service profile display name has a direct column update grant. Notification read receipts use a protected RPC without a separate audit entry. Neither exception applies to investment writes.
+
+### Phase 6A.10 sharing transactions
+
+[Permission lifecycle and verification](../phase-6a-10-authorization-concurrency-remediation.md) applies to investments, documents and reminders. Grant, revoke and owner confirmation serialize on the registered parent before active membership and grant locks. Revalidate authority after waiting. Leaving shared privacy ends prior grants. Re-entering shared requires fresh grants. Archive and cancellation close grants. Generated reminders inherit document access. Membership loss ends sharing while preserving independent legal ownership history.

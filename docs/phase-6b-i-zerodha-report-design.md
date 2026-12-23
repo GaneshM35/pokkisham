@@ -36,6 +36,10 @@ For each report, version and applicable CSV, XLSX, XLS or PDF combination, recor
 12. Keep account-private history and minimal audit actions with opaque IDs. Proposed retention for review is immediate access expiry on cancellation or rejection, 24 hours maximum for unconfirmed staging, and removal of original bytes and raw staging after confirmation. Purge via a monitored, retryable, separately approved cleanup process. Keep minimal immutable source references, digests, decisions and event links with the ledger. No deletion or backup changes are authorized by this proposal.
 13. Correct via a new reviewed revision and linked reversal/replacement. Preserve evidence lineage, validate downstream lots and reverse paired transfers together. Never rewrite confirmed history.
 
+## Reversal and restoration review requirement
+
+Execution identities stay reserved after reversal. Imports must never automatically resurrect reversed transactions or overwrite approved corrections. Reconcile corrected broker reports against the entire existing correction chain. Restoration requires a separate explicit, authorized and audited decision preserving the execution identity and immutable history. Design and approve the mechanism during 6B-I. Do not weaken the registry.
+
 ## Phase 6B compatibility
 
 Use account-scoped references, dated instrument identity, exact decimal strings, explicit delivery classification and stable event IDs. Keep quantities, execution prices, gross amounts, brokerage, STT, GST, stamp duty, exchange transaction charges, SEBI charges and other charges distinct. Carry actual trade-level charges once. Preserve contract, order, day or report-level amounts at source scope without prorating them. Require explicit approval of any proposed allocation methodology. Keep gross dividends, deductions, withholding and net receipts separate. Show provenance and incomplete results in both apps without exposing private counterparty records.

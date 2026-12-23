@@ -58,3 +58,7 @@ Inspect the repository, implement the next approved roadmap milestone, test it, 
 File-based investment imports are mandatory. Zerodha Console is the first broker adapter. No broker credentials, Kite or direct broker API dependency. Keep the accounting engine broker-neutral. Follow [decision 21 and the import review brief](docs/phase-6b-i-zerodha-report-design.md). Never guess layouts or manufacture missing values. Preserve source evidence, charge scope and private account boundaries. Require explicit confirmation before atomic posting and separate approval for allocations or external processing.
 
 Phase 6B must support future imports in its accounting and UI. Stop after 6B. Phase 6B-I follows 6B before 6C and requires explicit scope and parser-contract approval before implementation. Phase 6G expands broker and investment coverage. Use verified synthetic fixtures only. Keep all existing security and backup gates. Test, document and commit each completed subphase locally. No GitHub push or history rewrite without approval.
+
+## Permission lifecycle
+
+Follow [6A.10](docs/phase-6a-10-authorization-concurrency-remediation.md) for every new shared record. Register the parent lock, revalidate current authority and membership under lock, close grants at privacy and terminal transitions, and test both transaction orders on isolated PostgreSQL. Preserve historical audit and execution claims.

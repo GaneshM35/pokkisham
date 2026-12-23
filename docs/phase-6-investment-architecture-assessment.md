@@ -689,6 +689,10 @@ Phase 6A.9 remediation approved 22 December 2026. The [implementation report](ph
 
 Scope is the account UUID, the trusted source namespace and its exact execution key. Manual entries use `manual`. For future imports the account represents a specific broker account. Derive the broker and execution namespace on the server from an approved mapping. Use verified disambiguators where required, such as segment, exchange or trading date. Keep the same execution namespace across report categories. Never treat order IDs, filenames or report periods as unique execution IDs. Decision 21 and the 6B-I parser approval gate remain in force.
 
+### Decision 23 — Permission lifecycle
+
+[Phase 6A.10](phase-6a-10-authorization-concurrency-remediation.md) serializes sharing through parent and membership row locks. Recheck current authority after waiting. Explicit sharing ends on privacy transitions, archive, cancellation and recipient membership removal. Fresh grants require current authorization. Historical owners and posted events remain intact.
+
 ## Sources cited
 
 - Income Tax Department, [Sale of Shares](https://www.incometaxindia.gov.in/sale-of-shares)

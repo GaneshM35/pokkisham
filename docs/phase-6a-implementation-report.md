@@ -2,6 +2,10 @@
 
 22 December 2026 · Development only · Synthetic fixtures
 
+## 6A.10 follow-up
+
+[Permission lifecycle remediation and readiness review](phase-6a-10-authorization-concurrency-remediation.md) covers investment, document and reminder grants. The development schema now includes 23 migrations. Phase 6B remains blocked.
+
 ## 6A.9 follow-up
 
 The original partial index excluded replacement events. [The ledger integrity remediation](phase-6a-9-ledger-integrity-remediation.md) supersedes the original uniqueness description and records the independent verification. The original results below are the 6A.1–6A.8 baseline. Phase 6B awaits explicit approval.

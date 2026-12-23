@@ -98,11 +98,15 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 
 ### 6A.9 Ledger integrity remediation — COMPLETED
 
-[Remediation review](phase-6a-9-ledger-integrity-remediation.md). Migration `20261224190000_investment_execution_identity.sql` on synthetic development. Stop for product owner review. A separate explicit approval is required to resume 6B.
+[Remediation review](phase-6a-9-ledger-integrity-remediation.md). Migration `20261224190000_investment_execution_identity.sql` on synthetic development. Accepted at `99797ae`.
+
+### 6A.10 Permission lifecycle — COMPLETED
+
+[Remediation and foundation checklist](phase-6a-10-authorization-concurrency-remediation.md). Migration `20261224200000_permission_lifecycle.sql` on synthetic development. Local 417 and hosted 57 passed. Independent PostgreSQL transaction schedules passed. Stop for review.
 
 ### 6B Indian equities and ETFs — BLOCKED
 
-Await approval after the 6A.9 review. Stop and report critical defects before implementation. Complete contracts, instruments, transactions, corporate actions and income, valuations, web, Android, verification and final report in sequence. Test, document and commit each subphase. Keep accounting and both UIs compatible with file evidence. Stop after 6B.
+Await fresh approval after the 6A.10 review. Stop and report critical defects before implementation. Complete contracts, instruments, transactions, corporate actions and income, valuations, web, Android, verification and final report in sequence. Test, document and commit each subphase. Keep accounting and both UIs compatible with file evidence. Stop after 6B.
 
 ### 6B-I Zerodha Report Import and Reconciliation — BLOCKED
 
