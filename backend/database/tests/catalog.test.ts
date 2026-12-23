@@ -90,6 +90,7 @@ describe('database catalogue', () => {
       'family_reminder_notice_offsets',
       'family_reminder_settings',
       'fx_rates',
+      'indian_listings',
       'institutions',
       'instrument_identifiers',
       'instrument_listings',

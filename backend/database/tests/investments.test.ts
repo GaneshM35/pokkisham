@@ -739,3 +739,36 @@ it('requires a fresh grant after a private interval and preserves the previous a
     ),
   ).toHaveLength(2);
 });
+
+it('versions family NSE and BSE listings under one instrument with protected reads', async () => {
+  const args = {
+    p_family: family,
+    p_name: 'Synthetic ETF',
+    p_kind: 'etf',
+    p_isin: 'INF000000001',
+    p_nse: 'SYN',
+    p_bse: '123456',
+    p_from: '2020-01-01',
+  };
+  const save = (params: typeof args & { p_instrument?: string }) =>
+    db.as(owner, (s) => s.rpcValue<string>('save_indian_listing', params));
+  const id = await save(args);
+  await expect(save(args)).rejects.toThrow();
+  expect(await save({ ...args, p_instrument: id, p_from: '2021-01-01', p_nse: 'NEW' })).toBe(id);
+  const q = 'select id from public.indian_listings where instrument_id=$1';
+  expect(await db.as(owner, (s) => s.query(q, [id]))).toHaveLength(2);
+  expect(await db.as(owner, (s) => s.query(q, [id]), { aal: 'aal1' })).toEqual([]);
+  const stranger = await db.createUser(),
+    f = await createFamily(db, stranger);
+  expect(await db.as(stranger, (s) => s.query(q, [id]))).toEqual([]);
+  await expect(
+    db.as(stranger, (s) =>
+      s.rpc('add_family_quote', {
+        p_family: f,
+        p_instrument: id,
+        p_date: '2022-01-01',
+        p_value: '100',
+      }),
+    ),
+  ).rejects.toThrow();
+});
