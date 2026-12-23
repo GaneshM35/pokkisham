@@ -878,3 +878,93 @@ it('replays exact actions, paid rights and net income with independent bonus lot
   const audit = readFileSync(new URL('../hosted/ledger-integrity.sql', import.meta.url), 'utf8');
   expect((await db.root.query(audit))[0]).toMatchObject({ failures: 0 });
 });
+
+it('conserves family basis through a split, bonus, transfer and complete disposal', async () => {
+  const a = await create(),
+    b = await create(),
+    i = await instrument();
+  const base = { instrument: i, date: '2021-01-01' };
+  await post(a, 'opening', {
+    ...base,
+    type: 'opening_position',
+    quantity: '5',
+    amount: '500',
+    acquired: '2019-02-01',
+    reference: 'O',
+  });
+  const split = { ...base, type: 'split', numerator: '2', denominator: '1', reference: 'S' };
+  await post(a, 'split', split);
+  const bonus = { ...split, type: 'bonus', date: '2021-02-01', numerator: '1', reference: 'B' };
+  await expect(post(a, 'bad', { ...bonus, reference: 'O' })).rejects.toThrow();
+  await post(a, 'bonus', bonus);
+  await db.as(owner, (s) =>
+    s.rpc('transfer_investment', {
+      p_from: a,
+      p_to: b,
+      p_instrument: i,
+      p_key: 'X',
+      p_quantity: '12',
+      p_date: '2021-03-01',
+    }),
+  );
+  const result = async (id: string) => replayInvestmentLedger('INR', await ledger(id));
+  expect((await result(a)).holdings[0]).toMatchObject({
+    quantity: '8',
+    remainingCost: { value: { amount: '200' } },
+  });
+  expect((await result(b)).holdings[0]).toMatchObject({
+    quantity: '12',
+    remainingCost: { value: { amount: '300' } },
+    lots: [
+      { quantity: '10', acquired: '2019-02-01' },
+      { quantity: '2', acquired: '2021-02-01', cost: { value: { amount: '0' } } },
+    ],
+  });
+  await post(b, 'sell', {
+    ...base,
+    type: 'sell',
+    date: '2021-03-02',
+    amount: '600',
+    quantity: '12',
+    charges: { stt: '5' },
+  });
+  expect(await result(b)).toMatchObject({
+    cash: { amount: '595' },
+    holdings: [{ quantity: '0', lots: [], realized: { value: { amount: '295' } } }],
+  });
+});
+it('rejects backdated invalidations and replays dividend corrections atomically', async () => {
+  const a = await create(),
+    i = await instrument();
+  const base = { instrument: i, date: '2021-01-01' };
+  await post(a, 'open', { ...base, type: 'opening_position', quantity: '6' });
+  const split = {
+    ...base,
+    type: 'split',
+    numerator: '2',
+    denominator: '1',
+    reference: 'S',
+    date: '2022-01-01',
+  };
+  await post(a, 'split', split);
+  await expect(
+    post(a, 'past', { ...base, type: 'sell', quantity: '1', amount: '10' }),
+  ).rejects.toThrow();
+  const dividend = {
+    ...base,
+    type: 'dividend',
+    amount: '100',
+    withholding: '10',
+    reference: 'D',
+    date: '2022-02-01',
+  };
+  const id = await post(a, 'div', dividend);
+  await expect(post(a, 'wrong', { ...dividend, withholding: '101' }, id)).rejects.toThrow();
+  await post(a, 'fix', { ...dividend, withholding: '5' }, id);
+  const result = replayInvestmentLedger('INR', await ledger(a));
+  expect(result.income.amount).toBe('95');
+  expect(result.cash.amount).toBe('95');
+  expect(result.holdings[0]?.remainingCost.value).toBeNull();
+  const audit = readFileSync(new URL('../hosted/ledger-integrity.sql', import.meta.url), 'utf8');
+  expect((await db.root.query(audit))[0]).toMatchObject({ failures: 0 });
+});

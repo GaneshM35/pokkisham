@@ -101,7 +101,8 @@ export function Entry({ view }: { view: EquityView }) {
           <label className="sm:col-span-2 text-sm">
             <input type="checkbox" required /> Confirm {operations[selected]}
             {view.detail ? ' · ' + view.detail.account.name : ''}. Family listings and prices are
-            visible to family members. Corrections must include all replacement details.
+            visible to family members. Corrections must include all replacement details. For trades,
+            confirm all charges are known and blank charges are zero.
           </label>
           <button disabled={pending} className="rounded-lg bg-primary p-3 font-semibold text-white">
             {pending ? 'Saving…' : 'Save'}

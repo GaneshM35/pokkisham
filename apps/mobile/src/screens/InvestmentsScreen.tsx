@@ -145,7 +145,9 @@ function Portfolio({ family }: { family: string }) {
         subtitle="Visible INR demat accounts · Synthetic data · Excludes family net worth"
       />
       {message && <Text style={{ color: c.text }}>{message}</Text>}
-      {button('Refresh', () => void reload())}
+      <Pressable accessibilityRole="button" disabled={busy} onPress={() => void reload()}>
+        <Text style={{ color: c.primary, padding: 10 }}>Refresh</Text>
+      </Pressable>
       {view && (
         <>
           <ScrollView horizontal contentContainerStyle={{ gap: 8 }}>
@@ -241,20 +243,25 @@ function Portfolio({ family }: { family: string }) {
                     )}
                   </View>
                 ))}
-                {button(
-                  'Review and save',
-                  () =>
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={busy}
+                  onPress={() =>
                     Alert.alert(
                       operations[operation],
                       (d?.account.name ?? '') +
-                        ' · Family prices and listings are shared. Corrections replace the full event.',
+                        ' · Family prices and listings are shared. Corrections replace the full event. Confirm all trade charges are known and blank charges are zero.',
                       [
                         { text: 'Cancel', style: 'cancel' },
                         { text: 'Confirm', onPress: () => void save() },
                       ],
-                    ),
-                  true,
-                )}
+                    )
+                  }
+                >
+                  <Text style={{ color: c.primary, padding: 12, fontWeight: '600' }}>
+                    Review and save
+                  </Text>
+                </Pressable>
                 {button('Close', reset)}
               </View>
             )}

@@ -1,6 +1,7 @@
 import type { PokkishamClient } from './index';
 import type { InvestmentPosting, RecordPrivacy, Money } from '@pokkisham/shared-types';
 import {
+  apportion,
   replayInvestmentLedger,
   selectEquityQuote,
   todayIn,
@@ -88,8 +89,19 @@ export async function loadEquity(c: Client, family: string, requested = '') {
     instruments.find((x) => x.id === data(positions).find((p) => p.id === h)?.instrument_id)
       ?.label ?? 'Curated instrument ' + h.slice(0, 8);
   const person = (m: string) => members.find((x) => x.id === m)?.display_name ?? 'Member';
-  const shares = (rows: { member_id: string; share_text: string }[]) =>
-    rows.map((x) => person(x.member_id) + ' ' + x.share_text + '%').join(' · ');
+  const shares = (rows: { member_id: string; share_text: string }[], value?: Money | null) => {
+    const weights = rows.map((row) => ({ memberId: row.member_id, sharePercent: row.share_text }));
+    return rows
+      .map(
+        (x) =>
+          person(x.member_id) +
+          ' ' +
+          x.share_text +
+          '%' +
+          (value ? ' (' + money(apportion(value, weights, x.member_id)) + ')' : ''),
+      )
+      .join(' · ');
+  };
   const prices = new Map<string, Money>(),
     asOf = todayIn();
   const selected = new Map<string, string>();
@@ -141,7 +153,10 @@ export async function loadEquity(c: Client, family: string, requested = '') {
     label: label(h.holding),
     quantity: h.quantity,
     quote: selected.get(h.holding) ?? 'Missing price',
-    owners: shares(data(benefits).filter((x) => x.holding_id === h.holding)),
+    owners: shares(
+      data(benefits).filter((x) => x.holding_id === h.holding),
+      h.currentValue.value,
+    ),
     values: {
       'Remaining cost': money(h.remainingCost.value),
       'Market value': money(h.currentValue.value),
@@ -159,6 +174,7 @@ export async function loadEquity(c: Client, family: string, requested = '') {
       return {
         id: e.id,
         active,
+        reference: e.reference,
         type: e.type,
         title: [e.date, e.type, e.reference || e.id.slice(0, 8), holding && label(holding)]
           .filter(Boolean)
@@ -331,7 +347,7 @@ export function equityFields(view: EquityView, op: Operation) {
       break;
     default:
       date();
-      add('reference', 'Execution reference (unique per account)');
+      add('reference', 'Execution reference (unique per account, up to 114 characters)');
       add('correct', 'Replace an active event (optional)', active, true);
       if (op !== 'deposit' && op !== 'withdrawal') security();
       if (op === 'split' || op === 'bonus') {
@@ -369,7 +385,7 @@ export async function submitEquity(c: Client, view: EquityView, op: Operation, i
   if (!availableOperations(view).includes(op)) throw Error('Select an account');
   const v: Inputs = {};
   for (const field of equityFields(view, op)) {
-    const value = input[field.key]?.trim();
+    const value = field.key === 'reference' ? input[field.key] : input[field.key]?.trim();
     if (!value && field.optional) continue;
     if (!value || (field.options && !field.options.some((o) => o.id === value)))
       throw Error('Check required fields');
@@ -384,6 +400,15 @@ export async function submitEquity(c: Client, view: EquityView, op: Operation, i
   const checked = async (result: PromiseLike<{ error: unknown }>) => {
     if ((await result).error) throw Error('Operation refused');
   };
+  if (
+    !v.correct &&
+    v.reference &&
+    op !== 'transfer' &&
+    view.detail?.transactions.some((t) => !t.active && t.reference === v.reference)
+  )
+    throw Error('Historical reference reserved');
+  if (v.reference && v.reference.length > (op === 'transfer' ? 111 : 114))
+    throw Error('Reference too long');
   const key = v.correct ? 'correct-' + v.correct : 'entry-' + v.reference;
   switch (op) {
     case 'account':

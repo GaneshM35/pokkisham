@@ -25,3 +25,7 @@ Web server actions recheck the workspace, choices and authorized parent. Shared 
 ## 6B.7
 
 Android More opens native account, holdings, activity and entry screens using the shared contracts. Clear loaded state on blur or background. Mobile types, 84 focused checks and offline Expo Android Hermes export passed. No iOS claim.
+
+## 6B.8
+
+425 local tests passed. 58 hosted tests passed including the development schema fingerprint and synthetic application command workflow. Verified family exposure via apportion, transfer of split and bonus fragments and full disposal. Post-test audits found zero discrepancies.

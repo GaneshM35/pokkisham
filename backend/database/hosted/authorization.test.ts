@@ -1,3 +1,8 @@
+import {
+  loadEquity,
+  submitEquity,
+  type PokkishamClient,
+} from '../../../packages/api-client/src/index';
 /**
  * Record-authorization checks against the development project.
  *
@@ -425,5 +430,66 @@ describe.skipIf(!enabled)(`hosted record authorization (run ${run})`, () => {
   });
   it('serializes competing execution identities and correction chains', async () => {
     await checkInvestmentRaces(clients.owner, state.family, state.members.owner, run);
+  });
+
+  it('uses the application commands for a private Indian ETF, dividend and split', async () => {
+    const c = clients.owner as PokkishamClient;
+    const f = state.family;
+    const name = 'ETF account ' + run;
+    const initial = await loadEquity(c, f);
+    await submitEquity(c, initial, 'account', {
+      date: '2020-01-01',
+      name,
+      ['share_' + state.members.owner]: '100',
+    });
+    await submitEquity(c, initial, 'listing', {
+      name: 'Synthetic ETF',
+      kind: 'etf',
+      date: '2020-01-01',
+      isin: 'INF000000001',
+      nse: 'FUND',
+      bse: '123456',
+    });
+    const list = await loadEquity(c, f);
+    const id = list.accounts.find((a) => a.name === name)!.id;
+    const view = await loadEquity(c, f, id);
+    const instrument = view.instruments[0]!.id;
+    const date = '2021-01-01';
+    await submitEquity(c, view, 'deposit', { amount: '5000', date, reference: 'FUND' });
+    const buy = {
+      instrument,
+      date,
+      quantity: '10',
+      price: '100',
+      amount: '1000',
+      reference: 'BUY',
+      brokerage: '10',
+    };
+    await Promise.all([submitEquity(c, view, 'buy', buy), submitEquity(c, view, 'buy', buy)]);
+    await submitEquity(c, view, 'split', {
+      date: '2021-02-01',
+      instrument,
+      reference: 'S',
+      numerator: '2',
+      denominator: '1',
+    });
+    await submitEquity(c, view, 'dividend', {
+      date: '2021-03-01',
+      instrument,
+      amount: '50',
+      withholding: '5',
+      deductions: '0',
+      reference: 'D',
+    });
+    await submitEquity(c, view, 'quote', { date: '2021-03-01', instrument, price: '60' });
+    const after = (await loadEquity(c, f, id)).detail!;
+    expect(after.holdings[0]).toMatchObject({
+      quantity: '20',
+      quote: expect.stringContaining('Stale'),
+    });
+    expect(after.transactions).toHaveLength(4);
+    expect(after.metrics['Net income']).toContain('45');
+    expect((await loadEquity(clients.admin as PokkishamClient, f, id)).detail).toBeNull();
+    expect((await loadEquity(clients.outsider as PokkishamClient, f, id)).instruments).toEqual([]);
   });
 });
