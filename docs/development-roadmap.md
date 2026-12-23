@@ -102,11 +102,11 @@ Outstanding from earlier work: iOS unverified; operational two-copy backup pendi
 
 ### 6A.10 Permission lifecycle — COMPLETED
 
-[Remediation and foundation checklist](phase-6a-10-authorization-concurrency-remediation.md). Migration `20261224200000_permission_lifecycle.sql` on synthetic development. Local 417 and hosted 57 passed. Independent PostgreSQL transaction schedules passed. Stop for review.
+[Remediation and foundation checklist](phase-6a-10-authorization-concurrency-remediation.md). Migration `20261224200000_permission_lifecycle.sql` on synthetic development. Local 417 and hosted 57 passed. Independent PostgreSQL transaction schedules passed. Accepted at `f893afb`.
 
-### 6B Indian equities and ETFs — BLOCKED
+### 6B Indian equities and ETFs — IN PROGRESS
 
-Await fresh approval after the 6A.10 review. Stop and report critical defects before implementation. Complete contracts, instruments, transactions, corporate actions and income, valuations, web, Android, verification and final report in sequence. Test, document and commit each subphase. Keep accounting and both UIs compatible with file evidence. Stop after 6B.
+Approved 23 December 2026. See [contracts](phase-6b-contracts.md). Stop and report critical defects before implementation. Complete contracts, instruments, transactions, corporate actions and income, valuations, web, Android, verification and final report in sequence. Test, document and commit each subphase. Keep accounting and both UIs compatible with file evidence. Stop after 6B.
 
 ### 6B-I Zerodha Report Import and Reconciliation — BLOCKED
 
