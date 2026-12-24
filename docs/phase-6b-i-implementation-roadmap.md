@@ -1,13 +1,13 @@
 # 6B-I • Approval and implementation roadmap
 
-**BLOCKED BY MISSING REPORT SPECIFICATIONS**
+**Equity CSV partially verified. All implementations await approval.**
 
-6B was accepted with conditions. The owner accepted .0 through .2 and separately authorized [6B-I.R readiness remediation](phase-6b-i-readiness-remediation.md). Stop after remediation. All stages below are proposals for separate review. No approval for parsers, upload infrastructure, import schema changes, imports or 6C.
+6B was accepted with conditions. The owner accepted .0 through .2 and separately authorized [6B-I.R readiness remediation](phase-6b-i-readiness-remediation.md). Remediation was accepted with conditions. [6B-I.S](phase-6b-i-report-specification-verification.md) authorizes specification verification only. Stop after review. All stages below are proposals for separate review. No approval for parsers, upload infrastructure, import schema changes, imports or 6C.
 
 ## What is known
 
 - [Readiness](phase-6b-i-scalability-assessment.md) records signed-in interactions, Android retries, the backup preflight and local measurements. Full-history reads and mobile rendering remain scale risks.
-- [Research](phase-6b-i-report-format-register.md) records public evidence and missing structural details per category. No version qualifies for a synthetic report fixture yet.
+- [Research](phase-6b-i-report-format-register.md) records public evidence and missing structural details per category. One CSV layout has fictional structural fixtures. Its financial semantics remain unresolved.
 - [Design](phase-6b-i-zerodha-report-design.md) specifies shared accounting, staged review, atomic confirmation and failure recovery. [Contracts](phase-6b-i-parser-contracts.md), [reconciliation examples](phase-6b-i-reconciliation-specification.md) and [security](phase-6b-i-import-security-and-retention.md) require review.
 
 ## Decisions before implementation
@@ -26,3 +26,9 @@
 - Add each further category only after its own evidence and review. No automatic restoration, inferred fee allocation, external processing, broker API or market feed. Phase 6G remains the expansion point for other brokers.
 
 Synthetic development only until operational backup and recovery approval. No production deployment, paid service, remote push or real report is authorized by this plan.
+
+## Evidence and scale gates within import implementation
+
+Review CSV first, then XLSX, holdings, dividend statement, XML notes, PDF notes and other reconciliation variants independently. One qualified variant can proceed to owner review without waiting for unrelated formats. Require a separate decision on any evidence-only scope. No adapter implementation is authorized.
+
+Carry remaining performance work into import implementation. Measure total transfer time across serial pages, full replay memory, catalogue limits, long FIFO queues, backdated changes, web rendering, physical Android scrolling and lock contention during confirmation. Compare authorized reproducible checkpoints against complete canonical replay before considering them. Test stale revisions, rollback and concurrent manual writes on synthetic data. Set approved limits from those results before enabling large confirmations. No separate scalability milestone.

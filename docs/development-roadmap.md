@@ -116,7 +116,11 @@ Permanent [decision 21](phase-6b-i-zerodha-report-design.md) requires file-based
 
 ### 6B-I.R — Broker-independent readiness remediation
 
-[Remediation report](phase-6b-i-readiness-remediation.md) and [scale evidence](phase-6b-i-scalability-assessment.md). Additive development migration 20261225050000. Android save handling, bounded revision-checked reads and list virtualization. [Decision 24](phase-6-investment-architecture-assessment.md) records outstanding approval gates. The [offline template guide](zerodha-report-download-and-sanitization-guide.md) covers owner-only preparation. Stop after remediation. No parser, report upload or Phase 6C approval.
+[Remediation report](phase-6b-i-readiness-remediation.md) and [scale evidence](phase-6b-i-scalability-assessment.md). Additive development migration 20261225050000. Android save handling, bounded revision-checked reads and list virtualization. [Decision 24](phase-6-investment-architecture-assessment.md) records outstanding approval gates. The [offline template guide](zerodha-report-download-and-sanitization-guide.md) covers owner-only preparation. Accepted with conditions. No parser, report upload or Phase 6C approval.
+
+### 6B-I.S — Specification verification
+
+[Equity tradebook CSV](phase-6b-i-report-specification-verification.md) partially verified from one fictional template. Additional evidence needed for account binding, execution identity, products, charges and precision. Review other formats independently. Carry remaining scale work into the [import roadmap](phase-6b-i-implementation-roadmap.md). Stop for owner approval.
 
 ### 6C–6G — NOT STARTED
 
