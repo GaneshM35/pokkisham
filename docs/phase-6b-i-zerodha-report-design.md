@@ -6,7 +6,7 @@ Decision 21 is permanent. File-based ingestion is mandatory and must work withou
 
 ## Evidence required before a parser is approved
 
-For each report, version and applicable CSV, XLSX, XLS or PDF combination, record authoritative structural evidence and its date, a synthetic reproduction, layout fingerprint, field mapping, locale, timezone, precision, signs, units, totals, required and optional sections, ambiguity rules and negative fixtures. No verified broker fixtures are present in the repository at this review. All combinations lack a complete verified schema. Never infer a report schema from its filename, a generic example or this domain vocabulary. Fail closed on unknown versions or missing required columns. Use deterministic structured extraction. Quarantine unsupported PDF layouts.
+For each report, version and applicable CSV, XLSX, XLS or PDF combination, record authoritative structural evidence and its date, a synthetic reproduction, layout fingerprint, field mapping, locale, timezone, precision, signs, units, totals, required and optional sections, ambiguity rules and negative fixtures. The [CSV review](phase-6b-i-report-specification-verification.md) includes fictional fixtures for one observed layout. All combinations lack a complete verified schema. Never infer a report schema from its filename, a generic example or this domain vocabulary. Fail closed on unknown versions or missing required columns. Use deterministic structured extraction. Quarantine unsupported PDF layouts.
 
 | Zerodha report category      | Intended role when verified                                    |
 | ---------------------------- | -------------------------------------------------------------- |

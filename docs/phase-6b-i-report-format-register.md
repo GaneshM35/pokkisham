@@ -4,9 +4,11 @@ Research snapshot 23 December 2026. Public Zerodha documentation only. No accoun
 
 **All parser contracts are blocked.** For every entry below, unless explicitly identified, exact headers and order, mandatory versus optional source fields, account token and location, instrument and transaction identifiers, timezone, date masks, decimal scale, sign conventions, grouping, currency encoding and layout versions remain unverified. INR is the current application scope only. No XLS variant was established. No inference from Excel to a specific container. “Need” describes minimum evidence for that use. “Extra” is enrichment if supported. Missing documentation is not evidence of a missing field.
 
-## 1. Equity tradebook • availability verified
+## 1. Equity tradebook • CSV partially verified
 
-[Console tradebook](https://support.zerodha.com/category/console/reports/other-queries/articles/where-can-i-see-all-the-trades-i-ve-taken-for-a-particular-period) offers CSV and XLSX by segment and period. External equity activity can include corporate actions, IPOs and OFS. Keep external and regular trades distinct. No verified row schema, fill uniqueness guarantee, account binding, complete cost or delivery flag. Need verified account, segment, exchange, date, fill identity, security, direction, units, execution price, currency and explicit product evidence for posting. Extra order link, precise execution time and settlement references if available. Missing execution order that affects basis blocks posting.
+24 December 2026. [EQ-CSV-01](phase-6b-i-report-specification-verification.md) documents one independently sanitized CSV, all 13 observed headers, field representations and remaining gaps. [Fictional cases](../fixtures/zerodha/equity-tradebook-csv/README.md) cover that shape only. XLSX remains independently blocked.
+
+[Console tradebook](https://support.zerodha.com/category/console/reports/other-queries/articles/where-can-i-see-all-the-trades-i-ve-taken-for-a-particular-period) offers CSV and XLSX by segment and period. External equity activity can include corporate actions, IPOs and OFS. Keep external and regular trades distinct. No authoritative version coverage, fill uniqueness guarantee, account binding, complete cost or delivery flag. Need verified account, segment, exchange, date, fill identity, security, direction, units, execution price, currency and explicit product evidence for posting. Extra order link, precise execution time and settlement references if available. Missing execution order that affects basis blocks posting.
 
 ## 2. Dividend statement • purpose verified
 
@@ -44,7 +46,7 @@ External trades and demat credits above support investigation. Standalone corpor
 
 ## Evidence required to unblock each variant
 
-Obtain a legitimate blank template or broker-published fictional example and specification under the existing privacy gate. Record source, retrieval date, artifact digest, version markers, sheet/page structure, exact labels, types, required/optional sections, units, identifiers and their uniqueness scope, totals and absent data. Verify independent exports including boundary cases. Review any formula or encryption dependency. Only then reproduce the verified structure synthetically and pair it with expected normalized observations and negative variants. No report-shaped fixtures are claimed here. Worked examples use domain values only.
+Obtain a legitimate blank template or broker-published fictional example and specification under the existing privacy gate. Record source, retrieval date, artifact digest, version markers, sheet/page structure, exact labels, types, required/optional sections, units, identifiers and their uniqueness scope, totals and absent data. Verify independent exports including boundary cases. Review any formula or encryption dependency. Only then reproduce the verified structure synthetically and pair it with expected normalized observations and negative variants. Only EQ-CSV-01 currently has synthetic layout fixtures. Worked examples use domain values only.
 
 ## 6B-I.R • Acquisition and XML decision
 
