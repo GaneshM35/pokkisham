@@ -95,6 +95,14 @@ def csv_template(source):
     return target.getvalue().encode("ascii")
 
 
+def valid_heading(heading):
+    return (
+        isinstance(heading, str)
+        and heading == heading.strip()
+        and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _().%/₹&:+-]{0,79}", heading)
+    )
+
+
 def validate_map(layout):
     require(type(layout) is list and 1 <= len(layout) <= 16)
     for sheet in layout:
@@ -106,13 +114,7 @@ def validate_map(layout):
         for pair in columns:
             require(type(pair) is list and len(pair) == 2)
             heading, role = pair
-            require(
-                isinstance(heading, str)
-                and re.fullmatch(r"[A-Za-z][A-Za-z0-9 _().%/₹&:+-]{0,79}", heading)
-            )
-            require(
-                heading == heading.strip() and heading not in names and role in ROLES
-            )
+            require(valid_heading(heading) and heading not in names and role in ROLES)
             names.add(heading)
 
 
@@ -170,10 +172,8 @@ def cell_text(cell, shared):
     return container[0].text
 
 
-def verify_sheet(root, plan, shared):
+def table_headers(root, header, shared):
     require(root.tag == f"{{{MAIN}}}worksheet")
-    width = len(plan["columns"])
-    header = plan["header_row"]
     for col in root.findall(f"{{{MAIN}}}cols/{{{MAIN}}}col"):
         require(col.get("hidden", "0") in ("0", "false"))
     data = root.find(f"{{{MAIN}}}sheetData")
@@ -187,9 +187,9 @@ def verify_sheet(root, plan, shared):
             region and 1 <= int(region[1]) <= int(region[2]) < header,
             "Merged table cells require manual reconstruction.",
         )
-    allowed = {column(j) for j in range(1, width + 1)}
+    allowed = set()
     previous = 0
-    matched = False
+    headings = []
     for row in data:
         number = int(row.attrib["r"])
         require(row.tag == f"{{{MAIN}}}row" and previous < number <= MAX_ROWS + 100)
@@ -197,26 +197,139 @@ def verify_sheet(root, plan, shared):
         if number < header:
             continue  # Preamble discarded even if it appears generic.
         if number == header:
-            require(row.get("hidden", "0") in ("0", "false") and len(row) == width)
-            for j, (cell, pair) in enumerate(zip(row, plan["columns"]), 1):
+            require(row.get("hidden", "0") in ("0", "false") and 1 <= len(row) <= 128)
+            for j, cell in enumerate(row, 1):
                 require(
                     cell.tag == f"{{{MAIN}}}c"
                     and cell.get("r") == column(j) + str(header)
                 )
-                require(
-                    cell_text(cell, shared) == pair[0],
-                    "Workbook header differs from the reviewed map. Stop and review.",
-                )
-            matched = True
+                allowed.add(column(j))
+                headings.append(cell_text(cell, shared))
         else:
             for cell in row:
                 ref = re.fullmatch(r"([A-Z]{1,3})([0-9]+)", cell.get("r", ""))
                 require(ref and int(ref[2]) == number and ref[1] in allowed)
-    require(matched)
+    require(headings)
+    return headings
+
+
+# Hints describe fictional output types only. Never infer from report values.
+HINTS = dict(zip(HEADER.split(","), CSV_ROLES))
+HINTS.update({role: role for role in ROLES})
+HINTS.update(
+    {
+        "sample_account": "account",
+        "client_id": "account",
+        "account_number": "account",
+        "example_date": "date_cell",
+        "order_reference": "order_id",
+        "execution_reference": "trade_id",
+        "execution_id": "trade_id",
+        "example_price": "price",
+        "qty": "quantity",
+        "net_amount": "amount",
+        "gross_amount": "amount",
+        "balance": "amount",
+        "description": "text",
+        "trading_symbol": "symbol",
+        "average_price": "price",
+    }
+)
+
+
+def preview(value):
+    # Escape terminal controls and bidi characters. Never approve a truncated label.
+    return ascii((value or "")[:80]) + ("..." if len(value or "") > 80 else "")
+
+
+def review_columns(headings, ask):
+    print("Fictional roles:", ", ".join(ROLES))
+    print(
+        "Only keep generic labels. Exclude names, codes, date ranges and unclear fields."
+    )
+    positions, pairs = [], []
+    for index, label in enumerate(headings, 1):
+        print(column(index), preview(label))
+        if not valid_heading(label):
+            print("Excluded unsupported label.")
+            continue
+        if any(label == pair[0] for pair in pairs):
+            print("Excluded duplicate label.")
+            continue
+        hint = HINTS.get(label.lower().replace(" ", "_"))
+        print(
+            "Suggested role:",
+            hint or "unknown, exclude unless independently understood",
+        )
+        while True:
+            role = ask("Enter role, y for suggestion, or Return to exclude: ").strip()
+            if not role:
+                break
+            if role == "y" and hint:
+                role = hint
+            if role not in ROLES:
+                print("Choose a listed role or press Return.")
+                continue
+            if (
+                ask(
+                    f"Keep column {column(index)} and its heading as {role}? Type KEEP to confirm or Return to exclude: "
+                )
+                == "KEEP"
+            ):
+                pairs.append([label, role])
+                positions.append(index)
+            break
+    require(pairs, "No columns kept. Cancelled.")
+    return {"width": len(headings), "positions": positions, "columns": pairs}
+
+
+def selected_plans(layout, count):
+    # Legacy maps must still match every visible sheet and every column.
+    if isinstance(layout, list):
+        validate_map(layout)
+        require(len(layout) == count)
+        return {
+            i: dict(
+                plan,
+                width=len(plan["columns"]),
+                positions=list(range(1, len(plan["columns"]) + 1)),
+            )
+            for i, plan in enumerate(layout, 1)
+        }
+    require(
+        type(layout) is dict and set(layout) == {"version", "visible_count", "sheets"}
+    )
+    require(type(layout["version"]) is int and layout["version"] == 1)
+    require(type(layout["visible_count"]) is int and layout["visible_count"] == count)
+    require(type(layout["sheets"]) is list and 1 <= len(layout["sheets"]) <= count)
+    plans = {}
+    for plan in layout["sheets"]:
+        require(
+            type(plan) is dict
+            and set(plan) == {"sheet", "header_row", "width", "positions", "columns"}
+        )
+        validate_map([output_plan(plan)])
+        index, width, positions = plan["sheet"], plan["width"], plan["positions"]
+        require(type(index) is int and max(plans, default=0) < index <= count)
+        require(type(width) is int and 1 <= width <= 128)
+        require(type(positions) is list and len(positions) == len(plan["columns"]))
+        require(
+            all(type(i) is int and 1 <= i <= width for i in positions)
+            and positions == sorted(set(positions))
+        )
+        plans[index] = plan
+    return plans
+
+
+def output_plan(plan):
+    return {"header_row": plan["header_row"], "columns": plan["columns"]}
 
 
 def xlsx_template(source, layout):
-    validate_map(layout)
+    return build_xlsx(source, layout)[0]
+
+
+def build_xlsx(source, layout=None, ask=None):
     require(0 < len(source) <= MAX_BYTES and source.startswith(b"PK\x03\x04"))
     with zipfile.ZipFile(io.BytesIO(source)) as book:
         check_package(book)
@@ -240,7 +353,19 @@ def xlsx_template(source, layout):
             )
         )
         visible = [s for s in sheets if s.get("state", "visible") == "visible"]
-        require(len(visible) == len(layout))
+        require(visible)
+        if ask:
+            print("Visible worksheets (private local display only)")
+            for i, sheet in enumerate(visible, 1):
+                print(i, preview(sheet.get("name")))
+            choices = ask("Sheet numbers separated by spaces: ").split()
+            require(choices and all(re.fullmatch(r"[1-9][0-9]?", c) for c in choices))
+            selected = {int(c) for c in choices}
+            require(len(selected) == len(choices) and max(selected) <= len(visible))
+            layout = {"version": 1, "visible_count": len(visible), "sheets": []}
+        else:
+            selected = selected_plans(layout, len(visible))
+        output = []
         links = xml_part(book, "xl/_rels/workbook.xml.rels")
         shared = []
         if "xl/sharedStrings.xml" in book.namelist():
@@ -248,7 +373,7 @@ def xlsx_template(source, layout):
                 f"{{{MAIN}}}si"
             )
         seen = set()
-        for sheet, plan in zip(visible, layout):
+        for i, sheet in enumerate(visible, 1):
             matches = [
                 link for link in links if link.get("Id") == sheet.attrib[f"{{{DOC}}}id"]
             ]
@@ -262,9 +387,38 @@ def xlsx_template(source, layout):
             name = path[1:] if path.startswith("/") else "xl/" + path
             require(name not in seen)
             seen.add(name)
-            verify_sheet(xml_part(book, name, MAX_BYTES), plan, shared)
-    # This boundary accepts only reviewed constants. No original workbook object crosses it.
-    return new_workbook(layout)
+            if i not in selected:
+                continue
+            if ask:
+                row = ask(f"Sheet {i} header row (1-100): ")
+                require(re.fullmatch(r"[1-9][0-9]?|100", row))
+                header = int(row)
+            else:
+                plan = selected[i]
+                header = plan["header_row"]
+            headings = table_headers(xml_part(book, name, MAX_BYTES), header, shared)
+            if ask:
+                plan = {
+                    "sheet": i,
+                    "header_row": header,
+                    **review_columns(headings, ask),
+                }
+                layout["sheets"].append(plan)
+            require(
+                len(headings) == plan["width"]
+                and [headings[j - 1] for j in plan["positions"]]
+                == [pair[0] for pair in plan["columns"]],
+                "Workbook header differs from the reviewed map. Stop and review.",
+            )
+            output.append(output_plan(plan))
+    if ask:
+        selected_plans(layout, len(visible))
+        require(
+            ask("Type REVIEWED to save confirmed labels, map and workbook: ")
+            == "REVIEWED",
+            "Cancelled.",
+        )
+    return new_workbook(output), layout
 
 
 MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml."
@@ -398,24 +552,35 @@ def unique_keys(pairs):
     return dict(pairs)
 
 
-def reconstruct(source, destination, mapping=None):
+def reconstruct(source, destination, mapping=None, *, ask=None):
     folder = outside_git(destination)
     outside_git(source.parent)
     kind = source.suffix.lower()
     require(
         kind in (".csv", ".xlsx"), "Only reviewed CSV and XLSX layouts are supported."
     )
-    if kind == ".xlsx":
+    output = folder / ("fictional-template" + kind)
+    if kind == ".xlsx" and ask:
+        require(mapping is None)
+        map_path = folder / "reviewed-map.json"
+        if any(os.path.lexists(p) for p in (output, map_path)):
+            raise FileExistsError
+        result, layout = build_xlsx(read_local(source, MAX_BYTES), ask=ask)
+        encoded = (json.dumps(layout, indent=2) + "\n").encode("ascii")
+        require(len(encoded) <= 65536, "Map too large. Select fewer sheets.")
+        write_new(map_path, encoded)
+    elif kind == ".xlsx":
         require(mapping is not None, "XLSX requires a reviewed local map.")
         outside_git(mapping.parent)
         layout = json.loads(read_local(mapping, 65536), object_pairs_hook=unique_keys)
-        validate_map(layout)
         result = xlsx_template(read_local(source, MAX_BYTES), layout)
     else:
-        require(mapping is None)
+        require(mapping is None and ask is None)
         result = csv_template(read_local(source, MAX_BYTES))
-    output = folder / ("fictional-template" + kind)
-    # Create only after all validation. No existing file or symlink may be replaced.
+    write_new(output, result)
+
+
+def write_new(output, result):
     fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as handle:
         handle.write(result)
@@ -446,18 +611,43 @@ def main():
         source = Path(getpass("Local source path (hidden, no quotes): ")).expanduser()
         require(source.suffix.lower() in (".csv", ".xlsx"))
         mapping = None
+        ask = None
         if source.suffix.lower() == ".xlsx":
-            print(
-                "Review visible sheet names, header rows and every generic label in your map."
-            )
-            mapping = Path(getpass("Reviewed JSON map path (hidden): ")).expanduser()
             require(
-                input("Type REVIEWED to approve these headings and sheet order: ")
-                == "REVIEWED"
+                sys.stdout.isatty() and sys.stderr.isatty(),
+                "Use a private Terminal without redirection.",
             )
+            print(
+                "Wizard shows private sheet names and selected row labels. Disable recording and sharing."
+            )
+            mode = input("Return for wizard or type JSON to use a reviewed map: ")
+            if mode == "JSON":
+                mapping = Path(
+                    getpass("Reviewed JSON map path (hidden): ")
+                ).expanduser()
+                require(
+                    input(
+                        "Type REVIEWED to approve headings, positions and visible sheet order: "
+                    )
+                    == "REVIEWED"
+                )
+            else:
+                require(mode == "")
+                ask = input
         destination = getpass("Existing private output folder (hidden): ")
         require(destination)
-        reconstruct(source, Path(destination).expanduser(), mapping)
+        reconstruct(source, Path(destination).expanduser(), mapping, ask=ask)
+        if ask:
+            print("Keep reviewed-map.json private. Clear Terminal scrollback.")
+        if source.suffix.lower() == ".xlsx":
+            print("Privacy checklist for fictional-template.xlsx:")
+            print(
+                "[ ] Check sheet names, headings, all rows and identifiers for private values."
+            )
+            print(
+                "[ ] Check properties, hidden content, links, formulas and attachments."
+            )
+            print("[ ] Keep originals and maps offline. If uncertain, do not share.")
         print(
             "Created a fictional template. Review all content and metadata offline before sharing."
         )

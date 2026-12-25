@@ -11,7 +11,7 @@ This tool creates a small fictional example for structural review. It never uplo
 ```sh
 python3 --version
 umask 077
-mkdir "$HOME/Pokkisham-Offline" && cd "$HOME/Pokkisham-Offline"
+mkdir "$HOME/Pokkisham-Offline-Wizard" && cd "$HOME/Pokkisham-Offline-Wizard"
 ```
 
 Stop if the directory command fails. From the new folder run the following, adjusting the project path if needed.
@@ -41,7 +41,21 @@ Use the original unquoted, printable ASCII CSV with LF line endings including a 
 
 There is no assumed Zerodha workbook schema. Before running the command, inspect the workbook privately in a trusted offline viewer with macros, link updates, active content and automatic calculation disabled. Do not enable editing or external content. If safe inspection is impossible, stop.
 
-Review every visible sheet name, the position of its table and every heading. Prepare a plain UTF-8 JSON file outside the project. Start with `example-map.json` **only as a fictional example**. Use an editor that does not sync files. Each visible sheet needs one object in workbook order. The header row number starts at one. Each column pair contains an exact generic heading and its fictional replacement role, beginning in column A.
+### Guided mapping (default)
+
+Use the new folder above even if you already used the CSV version. No JSON editing is needed. Turn off screen sharing, recording and Terminal logging. Sheet names and the selected row may contain private information, especially if you select a data row by mistake. Use a private Terminal without redirection.
+
+1. Enter the XLSX path, press Return for the wizard, then enter the absolute path to the empty results folder.
+2. Review the numbered visible sheets. Type one number or several separated by spaces, such as `1 3`. The wizard processes them in workbook order. Enter each sheet's header row number, counting from 1.
+3. Check each displayed heading. Press Return to exclude private or unclear columns. Type `y` for the suggested fictional role, or type a role from the table below. Suggestions use heading names alone. For an unfamiliar label, choose a role only if you independently understand the field and the label is generic.
+4. **Type KEEP for each heading you approve.** Its exact text goes into both files. Any other reply excludes it. Keep at least one column per selected sheet. Unsupported labels and repeated retained labels are excluded. Use Control-C before final approval to cancel and start again.
+5. Type `REVIEWED` to create `fictional-template.xlsx` and the private `reviewed-map.json`. Check both files and complete the checklist below. Clear Terminal scrollback with Command-K. If saving fails, check for partial files and start again in a fresh folder.
+
+### Optional existing map
+
+Type `JSON` at the mode prompt and supply a reviewed map path. Compare the map against the workbook privately before typing `REVIEWED`. Wizard maps record visible sheet count, selected sheet numbers, row numbers, table widths, selected column positions, headings and roles. Reuse checks positions and kept labels. It cannot detect changes to excluded labels or distinguish sheets with identical layouts because sheet names are omitted. Run the wizard again if anything changed.
+
+For the original full-layout mapping format, prepare a plain UTF-8 JSON file outside the project. Start with `example-map.json` **only as a fictional example**. Use an editor that does not sync files. Each visible sheet needs one object in workbook order. The header row number starts at one. Each column pair contains an exact generic heading and its fictional replacement role, beginning in column A.
 
 ```json
 [
@@ -71,7 +85,7 @@ Review every visible sheet name, the position of its table and every heading. Pr
 | quantity, price                               | Numeric cells displayed with six fractional digits       |
 | amount, integer                               | Fictional two-decimal number or whole number             |
 
-The new workbook preserves the reviewed header row position, visible sheet sequence and column order. Generic names start at Template 1. Only reviewed headings and fresh examples are written. The tool omits preambles, source formatting, styles, formulas, cached values, comments, hidden sheets, hidden data, original properties, external links, macros, graphics and attachments. It creates new display formats. The rows illustrate structure only. Amounts do not establish broker accounting semantics.
+The new workbook preserves the reviewed header row position, selected sheet sequence and retained column order without gaps. Generic names start at Template 1. Only reviewed headings and fresh examples are written. The tool omits preambles, source formatting, styles, formulas, cached values, comments, hidden sheets, hidden data, original properties, external links, macros, graphics and attachments. It creates new display formats. The rows illustrate structure only. Amounts do not establish broker accounting semantics.
 
 Only simple tables with one contiguous header row of unique plain text labels are supported. Labels must start with an ASCII letter, contain at most 80 characters and use a restricted character set. Blank or formula headers, rich text headings, hidden columns, merged table cells, extra columns and unsupported worksheet relationships require manual review. Merged titles wholly above the table are discarded. Multi-section reports and complex layouts should be reconstructed manually. Old XLS, XLSM, PDF, standalone XML, encrypted files and unidentified formats are outside scope.
 

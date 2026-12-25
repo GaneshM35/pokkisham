@@ -222,6 +222,135 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(list(folder.iterdir())), 6)
         self.assertEqual(list(fake_repo.iterdir()), [fake_repo / ".git"])
 
+    def test_wizard_selection_confirmation_and_replay(self):
+        def change(parts):
+            key = "xl/workbook.xml"
+            parts[key] = parts[key].replace(
+                "</sheets>", '<sheet name="Other" sheetId="3" r:id="c"/></sheets>'
+            )
+            key = "xl/_rels/workbook.xml.rels"
+            parts[key] = parts[key].replace(
+                "</Relationships>",
+                f'<Relationship Id="c" Type="{s.DOC}/worksheet" Target="worksheets/sheet3.xml"/></Relationships>',
+            )
+            parts["xl/worksheets/sheet3.xml"] = parts["xl/worksheets/sheet1.xml"]
+            parts["xl/worksheets/sheet1.xml"] = "unselected"
+            key = "xl/sharedStrings.xml"
+            parts[key] = (
+                parts[key]
+                .replace("Sample account", PRIVATE)
+                .replace("Example price", "Other&#10;Label")
+            )
+
+        original = fake_package(change)
+        folder = Path(tempfile.mkdtemp(dir="/tmp"))
+        source = folder / "source.xlsx"
+        source.write_bytes(original)
+        answers = iter(["2", "3", "", "date", "KEEP", "y", "KEEP", "y", "", "REVIEWED"])
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            s.reconstruct(source, folder, ask=lambda _: next(answers))
+        self.assertIn("2 'Other'", log.getvalue())
+        self.assertIn("Suggested role: order_id", log.getvalue())
+        self.assertIn("Other\\nLabel", log.getvalue())
+        self.assertNotIn("Secret", log.getvalue())
+        self.assertEqual(original, source.read_bytes())
+        mapping = folder / "reviewed-map.json"
+        self.assertEqual(stat.S_IMODE(mapping.stat().st_mode), 0o600)
+        self.assertNotIn(PRIVATE, mapping.read_text())
+        plan = json.loads(mapping.read_text())
+        self.assertEqual(
+            plan["sheets"],
+            [
+                {
+                    "sheet": 2,
+                    "width": 5,
+                    "header_row": 3,
+                    "positions": [2, 3],
+                    "columns": [
+                        ["Example date", "date"],
+                        ["Order reference", "order_id"],
+                    ],
+                }
+            ],
+        )
+        replay = folder / "again"
+        replay.mkdir()
+        s.reconstruct(source, replay, mapping)
+        for where in (folder, replay):
+            with zipfile.ZipFile(where / "fictional-template.xlsx") as book:
+                content = b"".join(book.read(name) for name in book.namelist())
+                self.assertIn(b"Order reference", content)
+                for marker in (
+                    PRIVATE.encode(),
+                    b"Execution reference",
+                    b"Other",
+                    b"Secret",
+                    b"Template 2",
+                ):
+                    self.assertNotIn(marker, content)
+        for key, value in [
+            ("positions", [0, 3]),
+            ("positions", [3, 2]),
+            ("positions", [2, 2]),
+            ("positions", [2, 4]),
+            ("sheet", True),
+            ("width", 4),
+        ]:
+            altered = json.loads(mapping.read_text())
+            altered["sheets"][0][key] = value
+            with self.assertRaises(s.Review):
+                s.xlsx_template(original, altered)
+
+    def test_wizard_cancel_and_collisions(self):
+        folder = Path(tempfile.mkdtemp(dir="/tmp"))
+        source = folder / "source.xlsx"
+        source.write_bytes(fake_package())
+        for responses in [
+            [""],
+            ["2"],
+            ["1", "101"],
+            ["1", "3", "", "", "", "", ""],
+            ["1", "3", "y", "KEEP", "", "", "", "", "no"],
+        ]:
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(s.Review):
+                s.reconstruct(source, folder, ask=lambda _: responses.pop(0))
+            self.assertEqual(list(folder.iterdir()), [source])
+        for name in ("reviewed-map.json", "fictional-template.xlsx"):
+            dest = folder / name.replace(".", "_")
+            dest.mkdir()
+            (dest / name).write_bytes(b"existing")
+            with self.assertRaises(FileExistsError):
+                s.reconstruct(source, dest, ask=lambda _: self.fail())
+            self.assertEqual(list(dest.iterdir()), [dest / name])
+            self.assertEqual((dest / name).read_bytes(), b"existing")
+
+    def test_wizard_terminal(self):
+        folder = Path(tempfile.mkdtemp(dir="/tmp"))
+        source = folder / "source.xlsx"
+        source.write_bytes(fake_package())
+        for tty in (False, True):
+            log = io.StringIO()
+            with (
+                patch.object(s.sys, "argv", ["sanitize.py"]),
+                patch.object(s.sys.stdin, "isatty", return_value=True),
+                patch.object(s.sys.stderr, "isatty", return_value=True),
+                patch.object(log, "isatty", return_value=tty),
+                patch.object(s.sys, "addaudithook"),
+                patch.object(s, "getpass", side_effect=[str(source), str(folder)]),
+                patch(
+                    "builtins.input",
+                    side_effect=["", "1", "3", "y", "KEEP", "", "", "", "", "REVIEWED"],
+                ),
+                contextlib.redirect_stdout(log),
+            ):
+                self.assertEqual(s.main(), 0 if tty else 1)
+            if tty:
+                self.assertIn("Privacy checklist", log.getvalue())
+            else:
+                self.assertNotIn(PRIVATE, log.getvalue())
+                self.assertEqual(list(folder.iterdir()), [source])
+
     def test_errors_are_redacted(self):
         log = io.StringIO()
         with (
