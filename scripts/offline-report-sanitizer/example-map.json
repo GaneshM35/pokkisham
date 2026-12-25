@@ -1,0 +1,12 @@
+[
+  {
+    "header_row": 3,
+    "columns": [
+      ["Sample account", "account"],
+      ["Example date", "date_cell"],
+      ["Order reference", "order_id"],
+      ["Execution reference", "trade_id"],
+      ["Example price", "price"]
+    ]
+  }
+]
