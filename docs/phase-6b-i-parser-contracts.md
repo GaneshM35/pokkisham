@@ -1,6 +1,6 @@
 # 6B-I.2 • Proposed parser contracts
 
-Design only. [Evidence register](phase-6b-i-report-format-register.md) controls admission. Every Zerodha report/format pair is blocked. No adapter is registered. The following names describe internal data, never broker headers.
+The [evidence register](phase-6b-i-report-format-register.md) controls admission. P1 permits only the local EQ-CSV-01 structural reader. All ingestion and posting paths remain blocked. The following names describe internal data, never broker headers.
 
 ## Boundary and trust
 
@@ -33,7 +33,7 @@ A preview binds input and normalized digests, ordered row dispositions, evidence
 
 ## EQ-CSV-01
 
-**Review only.** One observed equity CSV layout, zero approved parser versions. Review independently of XLSX and other reports. The [ordered field specification](phase-6b-i-report-specification-verification.md) is normative for this proposal. Do not infer a version from a filename. Reject structural drift and retain explicit review reasons for unsupported rows. Require exact decimal strings, valid calendar/time components and positive quantities and prices. Reject malformed rows without posting a partial portfolio.
+**P1 structural scope.** One observed equity CSV layout. Local parser 1.0.0 accepts synthetic bytes and emits uncommitted observations only. The financial mapping below remains a proposal. Review independently of XLSX and other reports. The [ordered field specification](phase-6b-i-report-specification-verification.md) is normative for this proposal. Do not infer a version from a filename. Reject structural drift and retain explicit review reasons for unsupported rows. Require exact decimal strings, valid calendar/time components and positive quantities and prices. Reject malformed rows without posting a partial portfolio.
 
 | Canonical target   | Mapping and conditions                                                                                                                                                                                                                                                                                                                              |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

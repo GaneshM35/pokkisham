@@ -19,3 +19,4 @@ export type {
   RoleKind,
 } from './database';
 export * from './investments';
+export * from './broker-observations';
