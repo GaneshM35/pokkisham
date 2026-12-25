@@ -110,9 +110,9 @@ Approved 23 December 2026. [Contracts](phase-6b-contracts.md) and [implementatio
 
 ### 6B-I Zerodha Report Import and Reconciliation — DESIGN ONLY
 
-The owner accepted .0 readiness, .1 public research and .2 architecture in principle. [Research register](phase-6b-i-report-format-register.md) and [implementation prerequisites](phase-6b-i-implementation-roadmap.md) document the outstanding schema and approval gates. All parser contracts remain blocked.
+The owner accepted .0 readiness, .1 public research and .2 architecture in principle. [Research register](phase-6b-i-report-format-register.md) and [implementation prerequisites](phase-6b-i-implementation-roadmap.md) document the outstanding schema and approval gates. Only the P1 structural reader below is approved.
 
-Permanent [decision 21](phase-6b-i-zerodha-report-design.md) requires file-based ingestion without broker API access. Zerodha Console first. No implementation before scope and versioned parser contracts are reviewed and approved.
+Permanent [decision 21](phase-6b-i-zerodha-report-design.md) requires file-based ingestion without broker API access. Zerodha Console first. Further implementation requires reviewed scope and versioned contracts.
 
 ### 6B-I.R — Broker-independent readiness remediation
 
@@ -120,7 +120,11 @@ Permanent [decision 21](phase-6b-i-zerodha-report-design.md) requires file-based
 
 ### 6B-I.S — Specification verification
 
-[Equity tradebook CSV](phase-6b-i-report-specification-verification.md) partially verified from one fictional template. Additional evidence needed for account binding, execution identity, products, charges and precision. Review other formats independently. Carry remaining scale work into the [import roadmap](phase-6b-i-implementation-roadmap.md). Stop for owner approval.
+[Equity tradebook CSV](phase-6b-i-report-specification-verification.md) partially verified from one fictional template. Additional evidence needed for account binding, execution identity, products, charges and precision. Review other formats independently. Carry remaining scale work into the [import roadmap](phase-6b-i-implementation-roadmap.md). Structural verification accepted for P1.
+
+### 6B-I.P1 — Structural parser completed
+
+[EQ-CSV-01 structural parser](phase-6b-i-p1-structural-parser-report.md) accepts local fictional CSV bytes only. Financial semantics remain partially verified. Stop after P1. No upload, staging persistence, reconciliation, ledger confirmation, restoration, other adapters or 6C without approval.
 
 ### 6C–6G — NOT STARTED
 

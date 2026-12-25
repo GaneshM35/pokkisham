@@ -2,7 +2,7 @@
 
 Research snapshot 23 December 2026. Public Zerodha documentation only. No account, broker API or customer file was accessed. A download option verifies availability. A help illustration or glossary can establish meaning without establishing a machine-readable export layout.
 
-**All parser contracts are blocked.** For every entry below, unless explicitly identified, exact headers and order, mandatory versus optional source fields, account token and location, instrument and transaction identifiers, timezone, date masks, decimal scale, sign conventions, grouping, currency encoding and layout versions remain unverified. INR is the current application scope only. No XLS variant was established. No inference from Excel to a specific container. “Need” describes minimum evidence for that use. “Extra” is enrichment if supported. Missing documentation is not evidence of a missing field.
+**Only [P1 structural parsing](phase-6b-i-p1-structural-parser-report.md) is approved. All financial imports remain blocked.** For every entry below, unless explicitly identified, exact headers and order, mandatory versus optional source fields, account token and location, instrument and transaction identifiers, timezone, date masks, decimal scale, sign conventions, grouping, currency encoding and layout versions remain unverified. INR is the current application scope only. No XLS variant was established. No inference from Excel to a specific container. “Need” describes minimum evidence for that use. “Extra” is enrichment if supported. Missing documentation is not evidence of a missing field.
 
 ## 1. Equity tradebook • CSV partially verified
 
